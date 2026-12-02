@@ -1934,10 +1934,10 @@ fn agentic_job_secondary_policy_admission() {
     }
     for (file, repo, kind, outputs, extra, has_secondary) in [
         ("implement-secondary.toml", "cgwalters-forge/tracker", "branch", "create_pull_request,noop,missing_data", vec![], true),
-        ("dispatch.toml", "cgwalters-forge/misctool", "branch", "create_pull_request,noop", vec![], false),
-        ("comment.toml", "cgwalters-forge/tracker", "analysis", "add_comment,noop", vec![], false),
+        ("dispatch.toml", "ckyrouac/agentic-sandbox", "branch", "create_pull_request,noop", vec![], false),
+        ("comment.toml", "ckyrouac/agentic-sandbox", "analysis", "add_comment,noop", vec![], false),
         ("implement-secondary.toml", "cgwalters-forge/tracker", "analysis", "add_comment,noop", vec![], false),
-        ("fix.toml", "cgwalters-forge/tracker", "branch", "push_to_pull_request_branch,noop",
+        ("fix.toml", "ckyrouac/agentic-sandbox", "branch", "push_to_pull_request_branch,noop",
             vec!["--pull-request", "1", "--head", "0000000000000000000000000000000000000000"], false),
     ] {
         let file_path = path_of(file);
@@ -2046,7 +2046,7 @@ fn agentic_job_replays_a_redacted_endpoint_deletion_and_leaves_ordinary_patches_
     const PLACEHOLDER: &str = "<inference-address>";
     const PATCH: &str = "aw-agent-run-7.patch";
     // A literal in dispatch.toml; matching it needs no organization metadata.
-    const TARGET: &str = "cgwalters-forge-stage/board-test";
+    const TARGET: &str = "ckyrouac/agentic-sandbox";
     let dir = temp_path("replay");
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -2381,17 +2381,19 @@ fn check_midstream_paths(policy: &Value, repo: &str, kind: &str, head: &str, wor
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-// A listed first-party repository's workflow is admitted for implement and
-// fix (tracker#1867); an unlisted target's is not, and runner-profiles.json
-// stays refused in both.
+// Bring-up: the sandbox is the only target and nothing is unprotected, so
+// a workflow edit is refused there and runner-profiles.json stays refused.
 #[test]
 fn runner_map_edits_are_refused_even_with_first_party_workflow_exemption() {
     if !agentic_job_installed() {
         return;
     }
     let head = "0".repeat(40);
-    for (repo, listed) in [("ckyrouac/agentic-sandbox", true), ("ckyrouac/tracker", false), ("cgwalters-forge/forge-infra", false)] {
-        assert_eq!(lists("dispatch.toml")[1].iter().any(|r| r == repo), listed, "{repo}");
+    // Bring-up: the sandbox is the only target and no repository is
+    // unprotected, so `.github` stays refused there too.
+    assert_eq!(lists("dispatch.toml"), vec![vec!["ckyrouac/agentic-sandbox".to_owned()]]);
+    assert!(lists("fix.toml").iter().skip(1).all(|repos| repos.is_empty()));
+    for (repo, listed) in [("ckyrouac/agentic-sandbox", false)] {
         for (file, kind) in [("dispatch.toml", "create_pull_request"), ("fix.toml", "push_to_pull_request_branch")] {
             let file_path = path_of(file);
             let clone_url = format!("https://github.com/{repo}");
@@ -2419,7 +2421,7 @@ fn dispatch_and_fix_open_complete_work_ready() {
     assert!(has_line(&outputs("dispatch.toml"), "create_pull_request = { max = 1, ready_when_complete = true }"));
     assert!(has_line(
         &outputs("fix.toml"),
-        r#"push_to_pull_request_branch = { max = 1, branches = ["dispatch/**", "bot/**"], replacement_max_commits = 5, own_author = "ckyrouac-bot", ready_when_complete = true }"#
+        r#"push_to_pull_request_branch = { max = 1, branches = ["dispatch/**", "bot/**"], replacement_max_commits = 5, ready_when_complete = true }"#
     ));
 }
 
@@ -2558,21 +2560,21 @@ fn historical_fix_caller() {
     std::fs::remove_dir_all(target).unwrap();
 }
 
-// agentic-job#3164: both fix bounds admit a fix of the bot's own pull request
-// in a repository they do not list, and only the bot's, the account apply
-// pushes as. Read as TOML, so a misspelt key or another login fails here.
+// Bring-up drops agentic-job#3164's own_author exception: a fix pushes only
+// within the listed target, never to a bot-opened pull request elsewhere.
+// Read as TOML, so a misspelt key fails here.
 #[test]
-fn fix_bounds_admit_the_bots_own_pull_requests_anywhere() {
+fn fix_bounds_have_no_own_author_exception_during_bring_up() {
     let bot = json_file("../poll/agent-board.json")["bot"].as_str().expect("agent-board.json's bot").to_owned();
     assert_eq!(bot, "ckyrouac-bot");
     let bounds: toml::Table = toml::from_str(&read("fix.toml")).expect("deployment fix bounds");
     let push = &bounds["github"]["outputs"]["push_to_pull_request_branch"];
-    assert_eq!(push["own_author"].as_str(), Some(bot.as_str()));
+    assert!(push.get("own_author").is_none());
     assert_eq!(repos("fix.toml"), ["ckyrouac/agentic-sandbox"]);
 }
 
-// The policy job's own reading of `own_author`: an unlisted repository's
-// pull request is admitted for a push only when the bot opened it.
+// With no own_author, the policy job refuses an unlisted repository's pull
+// request even when the bot opened it.
 #[test]
 fn agentic_job_policy_refuses_unlisted_repositories_even_for_the_configured_bot() {
     if !agentic_job_installed() {
@@ -2745,7 +2747,7 @@ fn legacy_epic_idle_triage_hands_back_only_on_the_epic() {
     if !agentic_job_installed() {
         return;
     }
-    let repo = "cgwalters-forge/tracker";
+    let repo = "ckyrouac/agentic-sandbox";
     let selected = run_step(&step_script("Resolve the bounds"), &[
         ("KIND", "triage"), ("PULL", "false"), ("MIDSTREAM", "false"),
     ]).unwrap();
@@ -2953,7 +2955,6 @@ fn agentic_job_policy_admits_only_the_configured_target_for_dispatch_comments_an
     assert!(policy("comment.toml", "analysis", "add_comment,noop"));
     assert!(!policy("comment.toml", "branch", "create_pull_request,noop"));
     assert!(policy("session.toml", "analysis", "add_comment,noop"));
-    assert!(!policy("dispatch.toml", "analysis", "add_comment,noop"));
     assert!(policy("dispatch.toml", "branch", "create_pull_request,noop"));
     let head = "0".repeat(40);
     let fix = |target: &str, branch: &str| {

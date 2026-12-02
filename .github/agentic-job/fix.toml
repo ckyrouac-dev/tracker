@@ -1,4 +1,6 @@
-# Fixes are restricted to bot-authored pull requests in the first work target.
+# Fixes are restricted to pull requests in the first work target.
+# No own_author during bring-up: a fix may push only within `repos`, never to
+# a bot-opened pull request in an unlisted repository.
 hosts = ["github.com"]
 repos = ["ckyrouac/agentic-sandbox"]
 bases = ["main"]
@@ -8,7 +10,7 @@ max_patch_files = 200
 protected = [".github/agentic-job/runner-profiles.json"]
 
 [github.outputs]
-push_to_pull_request_branch = { max = 1, branches = ["dispatch/**", "bot/**"], replacement_max_commits = 5, own_author = "ckyrouac-bot", ready_when_complete = true }
+push_to_pull_request_branch = { max = 1, branches = ["dispatch/**", "bot/**"], replacement_max_commits = 5, ready_when_complete = true }
 add_comment = { max = 1 }
 noop = { max = 1 }
 missing_tool = { max = 1 }
