@@ -1,5 +1,5 @@
 # An agent's review of every pull request here, through our deployment's
-# review entrypoint, cgwalters-forge/actions' cgwalters-review.yml, which
+# review entrypoint, ckyrouac/actions' cgwalters-review.yml, which
 # composes agentic-job v0.6.16's review jobs with our tailnet join and
 # inference defaults, and admits PRs as agentic-job's review.yml did
 # (#625). It reads its bounds (workflow/review.toml,
@@ -21,25 +21,16 @@
 # head, so for every change to .github/ and workflow/ the model's verdict
 # is the only gate.
 name: review
-# Paced dispatch is not wired: this pin has no dispatch input contract or
-# record-only mode. Keep event reviews until the coordinated cutover in
-# README.md, "Paced-review cutover"; adding dispatch alone would double-start.
+# PR and comment triggers are intentionally disabled during bring-up; restore
+# them only after inference is live and the review path has been verified.
 on:
-  # Runs this file from the base branch. No job here checks out the pull
-  # request: the agent fetches the head as data inside its sandbox, with
-  # no credential, and no secret is passed to the called workflow.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
-    types: [opened, synchronize, reopened, ready_for_review]
-  issue_comment:
-    types: [created]
+  workflow_dispatch:
 permissions: {}
 jobs:
   review:
-    if: >-
-      github.event_name == 'pull_request_target' ||
-      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/review'))
+    if: github.event_name == 'workflow_dispatch'
     # Base-owned policy; the head is fetched only as data inside the sandbox.
-    uses: cgwalters-forge/actions/.github/workflows/cgwalters-review.yml@81c8446f6bf9ea56d64582764a30bd5cce5741ce # main, agentic-job v0.6.21 (actions#67)
+    uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@a91dd81f8734572e1db00db9aac43051fb545ea4 # ckyrouac/actions main
     # The union of the wrapper's job grants: statuses for its compatibility
     # status, id-token for the tailnet join. No SAFE_OUTPUTS_PAT: the
     # wrapper gives it only to apply, the comment fallback; real reviews
