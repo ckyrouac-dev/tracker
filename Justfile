@@ -1101,13 +1101,13 @@ test-review-caller:
     assert.match(job('review'), /^    needs: review-gate$/m);
     assert.match(job('run'), /^    needs: profile$/m);
     const review = job('review');
-    assert.match(review, /^    uses: cgwalters-forge\/actions\/\.github\/workflows\/cgwalters-agentic-job.yml@81c8446f6bf9ea56d64582764a30bd5cce5741ce$/m);
+    assert.match(review, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job.yml@a91dd81f8734572e1db00db9aac43051fb545ea4$/m);
     const withBlock = review.split('    with:\n')[1].split('    #')[0];
     assert.deepEqual(withBlock.trim().split('\n').map(line => line.trim().split(':')[0]), ['kind', 'repo', 'item', 'head', 'pool', 'task']);
     for (const key of ['repo', 'item', 'head', 'pool']) assert.ok(withBlock.includes(`${key}: ${expression(`inputs.${key}`)}`));
     assert.doesNotMatch(review.replace(/^ *#.*$/gm, ''), /secrets:|inherit|SAFE_OUTPUTS_PAT|INFERENCE_API_KEY|AGENT_MODEL|pools\.json|needs\.profile/);
-    assert.match(job('run'), /cgwalters-agentic-job.yml@81c8446f6bf9ea56d64582764a30bd5cce5741ce/);
-    assert.match(job('run'), /SAFE_OUTPUTS_PAT: \$\{\{ secrets.CGWALTERS_BOT_PAT \}\}/);
+    assert.match(job('run'), /cgwalters-agentic-job.yml@a91dd81f8734572e1db00db9aac43051fb545ea4/);
+    assert.match(job('run'), /SAFE_OUTPUTS_PAT: \$\{\{ secrets.CKYROUAC_BOT_PAT \}\}/);
     assert.match(dispatch, /      head:\n[^]*?        type: string\n        default: ''/);
     const gateJob = job('review-gate');
     assert.match(gateJob, /timeout-minutes: 1/);
@@ -1115,8 +1115,9 @@ test-review-caller:
     for (const key of ['head', 'effort', 'config', 'issue_repo']) assert.ok(gateJob.includes(`${key.toUpperCase()}: ${expression(`inputs.${key}`)}`));
     const gateScript = /run: \|\n([^]*)/.exec(gateJob)[1].replace(/^          /gm, '');
     const head = 'a'.repeat(40);
-    const checkGate = extra => spawnSync('bash', ['-euo', 'pipefail', '-c', gateScript], { encoding: 'utf8',
-      env: { PATH: process.env.PATH, ACTIVATION: 'enabled', HEAD: head, CONFIG: 'hosted', EFFORT: '', ...extra } });
+    const checkGate = extra => spawnSync('bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', gateScript], { encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, BASH_ENV: '', ENV: '',
+        ACTIVATION: 'enabled', HEAD: head, CONFIG: 'hosted', EFFORT: '', ...extra } });
     for (const activation of ['', 'true', 'disabled', 'Enabled']) {
       const got = checkGate({ ACTIVATION: activation, HEAD: '' });
       assert.equal(got.status, 1);
@@ -1126,12 +1127,12 @@ test-review-caller:
       assert.equal(checkGate({ HEAD: bad }).status, 1, bad);
     }
     assert.equal(checkGate({}).status, 0);
-    for (const extra of [{ EFFORT: 'heavy' }, { CONFIG: 'acp-experiment' }, { ISSUE_REPO: 'cgwalters-forge/agent-board' }]) assert.equal(checkGate(extra).status, 1, JSON.stringify(extra));
+    for (const extra of [{ EFFORT: 'heavy' }, { CONFIG: 'acp-experiment' }, { ISSUE_REPO: 'ckyrouac/tracker' }]) assert.equal(checkGate(extra).status, 1, JSON.stringify(extra));
     // Evaluate actual Actions expressions: exact producer title and exclusive routes.
     const evaluate = (source, inputs) => runInNewContext(source, { inputs, format: (s, ...args) => s.replace(/\{(\d+)\}/g, (_, n) => args[n]) });
     const title = inputs => /^run-name: (.*)$/m.exec(dispatch)[1].replace(/\$\{\{ (.*?) \}\}/g, (_, source) => evaluate(source, inputs));
-    const inputs = { kind: 'review', repo: 'cgwalters-forge/tracker', item: '42', head, pool: 'openai', config: 'hosted' };
-    assert.equal(title(inputs), `review cgwalters-forge/tracker#42 ${head} (openai)`);
+    const inputs = { kind: 'review', repo: 'ckyrouac/tracker', item: '42', head, pool: 'claude', config: 'hosted' };
+    assert.equal(title(inputs), `review ckyrouac/tracker#42 ${head} (claude)`);
     assert.equal(title({ ...inputs, config: 'acp-experiment' }), title(inputs), 'review title never gains config suffix');
     const kinds = ['implement', 'triage', 'research', 'session', 'review', 'fix'];
     assert.match(dispatch, new RegExp(`^        options: \\[${kinds.join(', ')}\\]$`, 'm'));
@@ -1148,78 +1149,44 @@ test-review-caller:
         assert.equal(evaluate(condition, settings), (name === 'review' || name === 'review-gate') === (kind === 'review'));
       }
       if (kind !== 'review') {
-        assert.equal(title(settings), `${kind} cgwalters-forge/tracker#42 (openai)`);
-        assert.equal(title({ ...settings, pool: '', config: 'acp-experiment' }), `${kind} cgwalters-forge/tracker#42 [acp-experiment]`);
+        assert.equal(title(settings), `${kind} ckyrouac/tracker#42 (claude)`);
+        assert.equal(title({ ...settings, pool: '', config: 'acp-experiment' }), `${kind} ckyrouac/tracker#42 [acp-experiment]`);
         assert.ok(fs.statSync(`.github/agentic-job/profiles/${kind}.md`).size > 0, `${kind} has a profile`);
         fs.rmSync(output, { force: true });
-        execFileSync('bash', ['-euo', 'pipefail', '-c', boundsScript],
-          { env: { PATH: process.env.PATH, KIND: kind, MIDSTREAM: 'false', GITHUB_OUTPUT: output } });
+        execFileSync('bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', boundsScript],
+          { env: { PATH: process.env.PATH, HOME: process.env.HOME, BASH_ENV: '', ENV: '',
+            KIND: kind, MIDSTREAM: 'false', GITHUB_OUTPUT: output } });
         const bounds = { triage: 'comment', research: 'comment', session: 'session' }[kind] ?? 'dispatch';
         assert.match(fs.readFileSync(output, 'utf8'), new RegExp(`^allow=\\.github/agentic-job/${bounds}\\.toml$`, 'm'), kind);
-        assert.equal(evaluate(poolSource, settings), 'openai', `${kind} keeps a given pool`);
+        assert.equal(evaluate(poolSource, settings), 'claude', `${kind} keeps a given pool`);
         assert.equal(evaluate(poolSource, { ...settings, pool: '' }), kind === 'session' ? 'claude' : '', `${kind} without a pool`);
       }
     }
-    // agent-board#680's draft buckets: the only shape the coordinated change
-    // may take (README, "Draft-review buckets"), and off until it lands.
-    // Rollback is removing the draft opt-in, which must read as off.
-    const DRAFT_REVIEW = ['cgwalters-forge/bootc', 'cgwalters-forge/composefs-rs',
-      'cgwalters-forge/bcvk', 'cgwalters-forge/rpm-ostree'];
-    const draftReviews = config => {
-      const pr = config.pr;
-      // Neither disabling intake nor rolling it back grants merge authority
-      // or permission to publish the operator's holds in a public repository.
-      assert.equal(config.holds.repository, 'cgwalters-forge/bot-ops');
-      assert.equal(config.holds.issue, 1);
-      for (const list of [config.follow, pr.noMerge]) for (const repo of DRAFT_REVIEW) assert.ok(list.includes(repo)
-        || list.some(e => e.forks === true && e.org === config.midstream.owner), `${repo} must stay followed and unmergeable`);
-      if (!(pr.draftReviewRepositories ?? []).length) return false;
-      assert.deepEqual(pr.draftReviewRepositories, DRAFT_REVIEW, 'exactly the four midstream callers');
-      assert.deepEqual(pr.reviewDispatchRepositories, DRAFT_REVIEW, 'no extra dispatch callers in this rollout');
-      assert.deepEqual(pr.reviewPools, ['openai', 'claude'], 'draft reviews need pr.reviewPools');
-      assert.equal(pr.reviewWorkflow, 'review.yml');
-      return true;
-    };
-    assert.equal(draftReviews(pass), false,
-      'draft reviews wait for the callers\' result writer, a draft-accepting wrapper and the control app');
-    for (const repo of DRAFT_REVIEW) assert.ok(!(pass.pr.reviewDispatchRepositories ?? []).includes(repo), `${repo}: dispatch it only with the draft opt-in`);
-    const enabled = structuredClone(pass);
-    Object.assign(enabled.pr, { draftReviewRepositories: [...DRAFT_REVIEW],
-      reviewDispatchRepositories: [...DRAFT_REVIEW], reviewPools: ['openai', 'claude'] });
-    assert.equal(draftReviews(enabled), true);
-    for (const [key, values] of Object.entries({ draftReviewRepositories: [DRAFT_REVIEW.slice(1), [...DRAFT_REVIEW, 'cgwalters-forge/tracker']],
-      reviewDispatchRepositories: [undefined, [...DRAFT_REVIEW, 'cgwalters-forge/tracker']], reviewPools: [undefined] }))
-      for (const value of values) assert.throws(() => draftReviews({ ...enabled, pr: { ...enabled.pr, [key]: value } }), undefined, key);
-    const rolledBack = structuredClone(enabled);
-    delete rolledBack.pr.draftReviewRepositories;
-    assert.equal(draftReviews(rolledBack), false, 'rollback removes the draft opt-in');
-    for (const config of [pass, enabled, rolledBack]) for (const [key, value] of [
-      ['holds', { ...config.holds, repository: 'cgwalters-forge/tracker' }], ['holds', { ...config.holds, issue: 2 }],
-      // Drop the org-wide fork entry too, or it would still cover the caller.
-      ['pr', { ...config.pr, noMerge: config.pr.noMerge.filter(e => typeof e === 'string' && e !== DRAFT_REVIEW[0]) }],
-      ['follow', config.follow.filter(e => typeof e === 'string' && e !== DRAFT_REVIEW[0])],
-    ]) assert.throws(() => draftReviews({ ...config, [key]: value }), undefined, key);
-    assert.doesNotMatch(workflow, /^  workflow_dispatch:/m);
-    assert.doesNotMatch(workflow, /\$\{\{[^\n]*(?:inputs\.|vars\.REVIEW_(?:RECORD_ONLY|POOLS))/);
-    assert.doesNotMatch(workflow, /^    with:/m, 'do not guess inputs for the old wrapper');
-    const gate = /^    if: >-\n((?: {6}.*\n)+)/m.exec(workflow)?.[1].trim();
-    assert.ok(gate);
-    for (const [event_name, pull, body, want] of [
-      ['pull_request_target', false, '', true],
-      ['issue_comment', true, '/review', true],
-      ['issue_comment', true, '/review again', true],
-      ['issue_comment', true, 'not /review', false],
-      ['issue_comment', false, '/review', false],
-      ['workflow_dispatch', false, '', false],
-    ]) for (const vars of [{}, { REVIEW_DISPATCH: 'true' }, { REVIEW_DISPATCH: 'Enabled' }, { REVIEW_DISPATCH: 'enabled' }]) {
-      const github = { event_name, event: { issue: { pull_request: pull }, comment: { body } } };
-      assert.equal(runInNewContext(gate, { github, vars, startsWith: (s, prefix) => s.startsWith(prefix) }),
-        want, `${event_name}: ${body}: REVIEW_DISPATCH=${vars.REVIEW_DISPATCH}`);
-    }
-    assert.match(workflow, /^    types: \[opened, synchronize, reopened, ready_for_review\]$/m);
-    assert.match(workflow, /^    types: \[created\]$/m);
-    // Parse the actual trigger tables: commented-out or misplaced fields
-    // must not stand in for command authorization or fork admission.
+    assert.equal(pass.operator, 'ckyrouac');
+    assert.equal(pass.bot, 'ckyrouac-bot');
+    assert.deepEqual(pass.follow, ['ckyrouac/agentic-sandbox']);
+    assert.deepEqual(pass.workRepositories, ['ckyrouac/agentic-sandbox']);
+    assert.equal(pass.board.owner, 'ckyrouac');
+    assert.equal(pass.board.project, 1);
+    assert.equal(pass.usage.repository, 'ckyrouac/tracker');
+    assert.equal(pass.usage.issue, 2);
+    assert.ok(!Object.hasOwn(pass.pr, 'reviewPools'));
+    assert.ok(!Object.hasOwn(pass.pr, 'reviewDispatchRepositories'));
+
+    // The deployment workflow exposes review only as an explicit manual run.
+    // It does not wire the old PR/comment triggers in review.toml to Actions.
+    assert.match(workflow, /^  workflow_dispatch:\n/m);
+    assert.doesNotMatch(workflow, /^  (?:schedule|pull_request|pull_request_target|issue_comment):/m);
+    assert.doesNotMatch(workflow, /^    inputs:/m);
+    assert.match(workflow, /^    if: github\.event_name == 'workflow_dispatch'$/m);
+    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@a91dd81f8734572e1db00db9aac43051fb545ea4 # ckyrouac\/actions main$/m);
+    assert.doesNotMatch(workflow.replace(/^ *#.*$/gm, ''), /secrets\.|SAFE_OUTPUTS_PAT|INFERENCE_API_KEY/);
+    assert.match(workflow, /^permissions: \{\}$/m);
+    assert.match(workflow, /^      contents: read\n      issues: read\n      pull-requests: write\n      actions: read\n      id-token: write\n      statuses: write$/m);
+    assert.match(workflow, /^  review:\n/m);
+    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@a91dd81f8734572e1db00db9aac43051fb545ea4 # ckyrouac\/actions main$/m);
+
+    // Keep the reusable policy bounds well-formed and tied to this deployment.
     const files = ['workflow/review.toml', 'workflow/review-command.toml'];
     const bounds = JSON.parse(execFileSync('python3', ['-c',
       'import json, sys, tomllib; print(json.dumps([tomllib.load(open(p, "rb")) for p in sys.argv[1:]]))', ...files], { encoding: 'utf8' }));
@@ -1230,10 +1197,10 @@ test-review-caller:
     for (const [i, bound] of bounds.entries()) {
       assert.deepEqual(bound.github?.trigger, triggers[i], files[i]);
       assert.deepEqual(bound.hosts, ['github.com'], files[i]);
-      assert.deepEqual(bound.repos, ['cgwalters-forge/tracker'], files[i]);
+      assert.deepEqual(bound.repos, ['ckyrouac/tracker'], files[i]);
       assert.deepEqual(bound.bases, ['main'], files[i]);
     }
-    console.log('ok dormant ordinary review gate, exclusive routes, expected-head forwarding, exact identity and unchanged legacy admission');
+    console.log('ok dispatch review gate, ckyrouac wrapper pins, manual-only review workflow and deployment bounds');
 
 # Manual owning-layer tests from a read-only checkout of the review pin.
 test-review-wrapper actions:
@@ -1250,6 +1217,8 @@ test-poll-bounds:
     #!/usr/bin/env node
     const assert = require('node:assert/strict'), { readFileSync } = require('node:fs');
     const poll = readFileSync('.github/workflows/poll.yml', 'utf8'), { fixBounds } = JSON.parse(readFileSync('.github/pass.json', 'utf8'));
+    assert.match(poll, /^on:\n  workflow_dispatch:/m, 'poll keeps its explicit manual entrypoint');
+    assert.doesNotMatch(poll, /^  schedule:/m, 'scheduled polling is disabled during bring-up');
     const command = /"\$AGENT_BOARD" pass .*\\\n(?: {12}.*\\\n)* {12}.*\n/.exec(poll)?.[0];
     assert.ok(command, 'the agent-board pass command');
     assert.deepEqual(fixBounds, ['agentic-job/fix.toml', 'agentic-job/midstream-fix.toml'], 'pass.json fixBounds');

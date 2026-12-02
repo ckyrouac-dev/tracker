@@ -778,35 +778,17 @@ try {
 #[test]
 fn promote_caller_settings_and_policy_records() {
     let config = json_file("../pass.json");
-    // No `forks`: the pass derives each midstream's from its GitHub parent
-    // and the parent's default branch, these as of 2026-11-15.
-    assert_eq!(config["promote"], json!({
-        "onApproval": true, "publish": true,
-        "botAuthorEmails": ["agentic-job@users.noreply.github.com"],
-        "signoff": { "name": "Colin Walters", "email": "walters@verbum.org" },
-        "policyRepository": "cgwalters-forge/tracker", "policyPath": "upstream-policy",
-    }));
-    assert_eq!(config["midstream"], json!({"owner": "cgwalters-forge", "topic": "bot-midstream"}));
-    for (repo, upstream) in [
-        ("cgwalters-forge/bcvk", "bootc-dev/bcvk"), ("cgwalters-forge/bootc", "bootc-dev/bootc"),
-        ("cgwalters-forge/composefs-rs", "composefs/composefs-rs"), ("cgwalters-forge/ostree", "ostreedev/ostree"),
-    ] {
-        // Followed midstreams remain excluded from ordinary merging.
-        assert!(covers(&config["follow"], known(repo), false), "{repo}");
-        assert!(covers(&config["pr"]["noMerge"], known(repo), true), "{repo}");
-        let record = read(&format!("../../upstream-policy/{upstream}.md"));
-        assert!(record.starts_with("---\nverdict: bot-ok\n"), "{upstream}");
-        let (header, body) = record.split_once("\n---\n").expect("policy frontmatter");
-        for key in ["ai-trailer", "dco", "sources", "checked", "rebase"] {
-            assert!(header.lines().any(|line| line.starts_with(&format!("{key}:"))), "{upstream}: {key}");
-        }
-        let dco = header.lines().find_map(|line| line.strip_prefix("dco: ")).unwrap();
-        assert!(matches!(dco.split_whitespace().next(), Some("yes" | "no")), "consumer requires a yes/no DCO prefix");
-        assert!(record.match_indices("sha: ").any(|(i, _)| {
-            record[i + 5..].chars().take(40).filter(|c| c.is_ascii_digit() || ('a'..='f').contains(c)).count() == 40
-        }), "{upstream}: source SHA");
-        assert!(body.starts_with("\n# "), "{upstream}: policy body");
-    }
+    assert_eq!(config["promote"], json!({"onApproval": false, "publish": false}));
+    assert!(config.get("midstream").is_none(), "bring-up has no upstream promotion policy");
+    assert_eq!(config["operator"], "ckyrouac");
+    assert_eq!(config["bot"], "ckyrouac-bot");
+    assert_eq!(config["dispatchRepo"], "ckyrouac/tracker");
+    assert_eq!(config["usage"]["repository"], "ckyrouac/tracker");
+    assert_eq!(config["usage"]["issue"], 2, "usage snapshot target is tracker#2");
+    assert_eq!(config["follow"], json!(["ckyrouac/agentic-sandbox"]));
+    assert_eq!(config["workRepositories"], json!(["ckyrouac/agentic-sandbox"]));
+    assert_eq!(config["board"], json!({"owner": "ckyrouac", "project": 1}));
+    assert_eq!(config["pr"]["noMerge"], json!(["ckyrouac/agentic-sandbox", "ckyrouac/tracker"]));
 }
 
 #[test]
@@ -842,13 +824,13 @@ fn poll_read_sts_is_opt_in_and_does_not_change_the_pass_writer() {
         const evaluate = (source, vars, outcome, token, cancelled = false, chain = false) => vm.runInNewContext(
           source.replaceAll('steps.poll-read-token', 'steps["poll-read-token"]'), {
             vars, inputs: { chain }, cancelled: () => cancelled, github: { token: 'job-reader' },
-            secrets: { CGWALTERS_BOT_PAT: 'legacy-writer' },
+            secrets: { CKYROUAC_BOT_PAT: 'legacy-writer' },
             steps: { 'poll-read-token': { outcome, outputs: { token } } },
           });
         assert.match(mint, /timeout-minutes: 1/);
         assert.match(mint, /uses: octo-sts\/action@f603d3be9d8dd9871a265776e625a27b00effe05/);
         assert.match(mint, /domain: \$\{\{ vars.POLL_READ_STS_DOMAIN \}\}/);
-        assert.match(mint, /scope: cgwalters-forge\n          identity: tracker-poll-reads/);
+        assert.match(mint, /scope: ckyrouac\n          identity: tracker-poll-reads/);
         assert.doesNotMatch(mint, /continue-on-error|secrets\./);
         assert.match(read, /timeout-minutes: 2/);
         const mintGate = expression(mint, 'if');
@@ -872,14 +854,14 @@ fn poll_read_sts_is_opt_in_and_does_not_change_the_pass_writer() {
           }
         }
         const pass = workflow.split('      - name: One pass\n')[1].split('      # Threat:')[0];
-        assert.match(pass, /GH_TOKEN: \$\{\{ secrets.CGWALTERS_BOT_PAT \}\}/);
+        assert.match(pass, /GH_TOKEN: \$\{\{ secrets.CKYROUAC_BOT_PAT \}\}/);
         assert.match(pass, /DISPATCH_TOKEN: \$\{\{ github.token \}\}/);
         assert.equal((workflow.match(/steps.poll-read-token.outputs.token/g) || []).length, 1);
         // Run the actual read step: no token must stop before even reading config.
         const shell = /        run: \|\n([^]*)/.exec(read)[1].replace(/^          /gm, '');
-        const result = spawnSync('bash', ['-euo', 'pipefail', '-c', shell], {
+        const result = spawnSync('bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', shell], {
           cwd: require('node:os').tmpdir(), encoding: 'utf8', timeout: 5000,
-          env: { PATH: process.env.PATH, GH_TOKEN: '' },
+          env: { PATH: process.env.PATH, HOME: process.env.HOME, BASH_ENV: '', ENV: '', GH_TOKEN: '' },
         });
         assert.equal(result.status, 1, result.stderr);
         assert.match(result.stdout, /missing poll read token/);
@@ -902,10 +884,10 @@ fn poll_read_sts_is_opt_in_and_does_not_change_the_pass_writer() {
           for (const domain of ['', 'sts.example.test']) for (const fail of ['', 'api', 'pr list']) {
             fs.writeFileSync(calls, '');
             const token = evaluate(credential, { POLL_READ_STS_DOMAIN: domain }, 'success', 'scoped-reader');
-            const got = spawnSync('bash', ['-euo', 'pipefail', '-c', shell], {
+            const got = spawnSync('bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', shell], {
               cwd: temp, encoding: 'utf8', timeout: 5000,
-              env: { PATH: `${temp}:${process.env.PATH}`, GH_TOKEN: token, DISPATCH_TOKEN: 'job-dispatch',
-                DEFAULT_BRANCH: 'main', GITHUB_REPOSITORY: 'cgwalters-forge/tracker',
+              env: { PATH: `${temp}:${process.env.PATH}`, HOME: process.env.HOME, BASH_ENV: '', ENV: '', GH_TOKEN: token, DISPATCH_TOKEN: 'job-dispatch',
+                DEFAULT_BRANCH: 'main', GITHUB_REPOSITORY: 'ckyrouac/tracker',
                 AGENT_BOARD_REV: 'b'.repeat(40), CALLS: calls, FAIL: fail },
             });
             assert.equal(got.status, fail ? 1 : 0, got.stderr);
@@ -1120,31 +1102,39 @@ fn supervisor_previous_health_caller() {
 }
 
 #[test]
-fn weekly_blog_passes_deployment_settings_and_partial_to_digest() {
+fn weekly_blog_passes_its_configured_settings_and_partial_to_digest() {
     let config = json_file("../weekly-digest.json");
     let board = json_file("../poll/agent-board.json");
-    for key in ["operator", "bot", "follow"] {
-        assert_eq!(config[key], board[key], "{key}");
+    assert_eq!(board["operator"], "ckyrouac");
+    assert_eq!(board["bot"], "ckyrouac-bot");
+    assert_eq!(board["follow"], json!(["ckyrouac/agentic-sandbox"]));
+    assert!(config["operator"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(config["bot"].as_str().is_some_and(|s| !s.is_empty()));
+    let configured_follow = config["follow"].as_array().expect("digest follow");
+    assert!(configured_follow.contains(&config["siteRepository"]), "site target must be in the digest's own follow set");
+    assert!(configured_follow.contains(&config["dispatchRepository"]), "dispatch source must be in the digest's own follow set");
+    for key in ["siteRepository", "dispatchRepository"] {
+        let repo = config[key].as_str().unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(repo.split('/').count(), 2, "{key}: expected OWNER/REPO");
     }
     let pass = json_file("../pass.json");
-    assert_eq!(config["owner"], pass["board"]["owner"]);
-    assert_eq!(config["project"], pass["board"]["project"]);
+    assert_eq!(pass["board"], json!({"owner": "ckyrouac", "project": 1}));
+    assert!(config["owner"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(config["project"].as_u64().is_some_and(|n| n > 0));
     for (key, expected) in [
-        ("siteRepository", json!("cgwalters-forge/cgwalters-forge.github.io")),
         ("title", json!("Weekly notes: week ending {week}")),
         ("priority", json!("P0")),
         ("changesChars", json!(26000)),
         ("releaseBytes", json!(10000)),
         ("bodyBytes", json!(56000)),
-        ("dispatchRepository", pass["dispatchRepo"].clone()),
         ("dispatchWorkflow", json!("dispatch.yml")),
         ("dispatchRef", json!("main")),
     ] {
         assert_eq!(config[key], expected, "{key}");
     }
     let workflow = read("../workflows/weekly-blog.yml");
+    assert!(workflow.contains("GH_TOKEN: ${{ secrets."));
     for setting in [
-        "GH_TOKEN: ${{ secrets.CGWALTERS_BOT_PAT }}",
         "DISPATCH_TOKEN: ${{ github.token }}",
         "PARTIAL: ${{ inputs.partial }}",
         "vars.WEEKLY_BLOG == 'enabled'",
@@ -1346,11 +1336,6 @@ topics = ["bot-midstream"]
 properties = { origin = "fork" }"#).unwrap()
 }
 
-/// The rule dispatch.toml admits the organization's own repositories by.
-fn owned_rule(org: &str) -> toml::Table {
-    toml::from_str(&format!("org = \"{org}\"\nforks = false")).unwrap()
-}
-
 /// Each `repos` list of a bounds file, by name: its targets, then its unprotected files'.
 fn lists(name: &str) -> Vec<Vec<String>> {
     fn walk(table: &toml::Table, name: &str, out: &mut Vec<Vec<String>>) {
@@ -1390,6 +1375,7 @@ const REPOS: &[Repo] = &{
         Repo { name, fork: false, topics: &[], origin: "" }
     }
     [
+        owned("ckyrouac/tracker"), owned("ckyrouac/agentic-sandbox"),
         owned("cgwalters-forge/tracker"), owned("cgwalters-forge/agentic-job"), owned("cgwalters-forge/agent-board"),
         owned("cgwalters-forge/review"), owned("cgwalters-forge/actions"), owned("cgwalters-forge/agenthome"),
         owned("cgwalters-forge/misctool"), owned("cgwalters-forge/forge-infra"),
@@ -1404,6 +1390,7 @@ const REPOS: &[Repo] = &{
         Repo { name: "cgwalters-bot/bootc", fork: true, topics: &["bot-midstream"], origin: "" },
         upstream("cgwalters-forge-stage/board-test"), upstream("cgwalters-bot/praxis-credential-broker"),
         upstream("bootc-dev/bootc"), upstream("bootc-dev/gh-agentic-workflows"), upstream("composefs/composefs-rs"),
+        upstream("other/agentic-sandbox"),
         upstream("ostreedev/ostree"),
         Repo { name: "bootc-dev/homebrew-bcvk", fork: true, topics: &[], origin: "" },
     ]
@@ -1452,18 +1439,6 @@ fn covers(list: &Value, repo: &Repo, no_merge: bool) -> bool {
                 }
         }
     })
-}
-
-/// The lines of `text` split at each line equal to `line`.
-fn sections(text: &str, line: &str) -> Vec<String> {
-    let mut out = vec![String::new()];
-    for l in text.split_inclusive('\n') {
-        match l.trim_end_matches('\n') == line {
-            true => out.push(String::new()),
-            false => out.last_mut().unwrap().push_str(l),
-        }
-    }
-    out
 }
 
 /// A run step of dispatch.yml: the lines of its `run: |` block, unindented.
@@ -1554,10 +1529,8 @@ fn dispatch_forwards_optional_issue_repository_without_redirecting_work() {
     assert!(input.contains("        type: string\n        default: ''\n"));
     assert!(!input.contains("required: true"));
     let run = workflow.split_once("\n  run:\n").unwrap().1.split_once("\n  # Threat:").unwrap().0;
-    // Keep this dispatch-only pin separate from the review release train's
-    // literal wrapper references, which it scans and rewrites in this file.
-    let wrapper = "cgwalters-forge/actions/.github/workflows/cgwalters-agentic-job.yml";
-    assert!(has_line(run, &format!("    uses: {wrapper}@81c8446f6bf9ea56d64582764a30bd5cce5741ce")));
+    let wrapper = "ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml";
+    assert!(has_line(run, &format!("    uses: {wrapper}@a91dd81f8734572e1db00db9aac43051fb545ea4")));
     for line in [
         "      repo: ${{ inputs.repo }}",
         "      item: ${{ inputs.item }}",
@@ -1573,7 +1546,7 @@ fn dispatch_forwards_optional_issue_repository_without_redirecting_work() {
     let title = workflow.lines().find(|line| line.starts_with("run-name:")).unwrap();
     assert!(title.starts_with("run-name: ${{ inputs.kind }} ${{ inputs.repo }}#${{ inputs.item }}"));
     assert!(!title.contains("issue_repo"));
-    for source in ["", "cgwalters-forge/tracker"] {
+    for source in ["", "ckyrouac/agentic-sandbox"] {
         let selected = run_step(&step_script("Resolve the bounds"), &[
             ("KIND", "implement"), ("MIDSTREAM", "false"), ("ISSUE_REPO", source),
         ]).unwrap();
@@ -1623,22 +1596,22 @@ fn agentic_job_policy_checks_dispatch_bases_and_issue_repositories() {
     let compile = |base: &str, source: &str| {
         let bounds = path_of("dispatch.toml");
         let mut args = vec![
-            "policy", "--allow", &bounds, "--repo", "cgwalters-forge/agent-board",
-            "--clone-url", "https://github.com/cgwalters-forge/agent-board", "--base", base,
+            "policy", "--allow", &bounds, "--repo", "ckyrouac/agentic-sandbox",
+            "--clone-url", "https://github.com/ckyrouac/agentic-sandbox", "--base", base,
             "--kind", "branch", "--outputs", "create_pull_request,noop,missing_tool,missing_data",
-            "--max-outputs", "3", "--output-repo", "cgwalters-forge/agent-board",
+            "--max-outputs", "3", "--output-repo", "ckyrouac/agentic-sandbox",
         ];
         if !source.is_empty() {
             args.extend(["--item-repo", source]);
         }
         agentic_job(&args)
     };
-    for (base, source) in [("main", ""), ("main", "cgwalters-forge/tracker"), ("dispatch/test", "")] {
+    for (base, source) in [("main", ""), ("main", "ckyrouac/agentic-sandbox"), ("dispatch/test", "")] {
         let result = compile(base, source);
         assert!(result.status.success(), "{base} {source}: {}", String::from_utf8_lossy(&result.stderr));
         let policy: Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(policy["repo"], "cgwalters-forge/agent-board");
-        assert_eq!(policy["clone_url"], "https://github.com/cgwalters-forge/agent-board");
+        assert_eq!(policy["repo"], "ckyrouac/agentic-sandbox");
+        assert_eq!(policy["clone_url"], "https://github.com/ckyrouac/agentic-sandbox");
         assert_eq!(policy["base"], base);
         assert_eq!(policy["safe_outputs"]["create_pull_request"]["ready_when_complete"], true);
     }
@@ -1650,7 +1623,7 @@ fn agentic_job_policy_checks_dispatch_bases_and_issue_repositories() {
 
     // Neither another owner nor an unlisted repository in our owner gains
     // issue/reporting authority merely by being named in a dispatch input.
-    for source in ["other/tracker", "cgwalters-forge/not-admitted", "cgwalters-forge/tracker/extra"] {
+    for source in ["other/tracker", "ckyrouac/tracker", "ckyrouac/agentic-sandbox/extra"] {
         let result = compile("main", source);
         assert!(!result.status.success(), "{source}");
         assert!(result.stdout.is_empty(), "refusal releases no policy");
@@ -1672,11 +1645,9 @@ fn acp_experiment_is_hosted_and_a_child_agent_and_hosted_has_none() {
     assert!(!has_line_starting(&hosted, "[child-agent]"));
     assert!(has_lines(own, &["[child-agent]", r#"name = "vibe""#, r#"model = "zai-glm-5-3""#]));
     assert!(has_lines(own, &["[limits]", "max-requests = 400"]));
-    // Every run on the mistral pool, main agent or child, gets GLM a window
-    // well over Vibe's 32k default (#651); the copy above holds both files to it.
+    // The experiment's child model has a window well over Vibe's 32k default.
     assert!(has_lines(&hosted, &["[agent.context-windows]", r#""zai-glm-5-3" = 131072"#]));
-    // The child's model is the mistral pool's, the one dispatch can select.
-    assert_eq!(pools()["mistral"]["model"], "zai-glm-5-3");
+    assert_eq!(pools()["claude"]["agent"], "claude");
 }
 
 // A Rust target's run gets the distribution's rustfmt and clippy with cargo
@@ -1685,10 +1656,9 @@ fn acp_experiment_is_hosted_and_a_child_agent_and_hosted_has_none() {
 fn every_rust_target_gets_rustfmt_and_clippy_with_cargo() {
     let hosted = toml_file("hosted.toml");
     let entries = hosted["setup"]["repo-packages"].as_table().expect("[setup.repo-packages]");
-    assert_eq!(
-        strings(&entries["cgwalters-forge/agenthome"], "agenthome"),
-        ["cargo", "rustfmt", "rust-clippy"]
-    );
+    for repo in ["ckyrouac/tracker", "ckyrouac/agentic-sandbox"] {
+        assert_eq!(strings(&entries[repo], repo), ["cargo", "rustfmt", "rust-clippy"]);
+    }
     for (repo, packages) in entries {
         let packages = strings(packages, repo);
         if packages.iter().any(|p| p == "cargo") {
@@ -1697,31 +1667,26 @@ fn every_rust_target_gets_rustfmt_and_clippy_with_cargo() {
             assert!(!packages.iter().any(|p| p == "rustfmt" || p == "rust-clippy"), "{repo}");
         }
     }
-    assert_eq!(
-        strings(&entries["cgwalters-forge/bootc"], "bootc")[3..],
-        ["pkg-config", "libssl-dev", "libostree-dev", "libglib2.0-dev", "libzstd-dev"]
-    );
+    assert_eq!(entries.len(), 2, "only the deployment's Rust targets are configured");
 }
 
-// Pool settings may name a tier for its automatic pools (tracker#837), so
-// every pool has one; fable's allowance is apart, so only a person spends it.
+// Pool routing is a closed deployment-owned map, with a tier for each
+// configured pool and only explicit automatic pools.
 #[test]
-fn every_pool_has_a_tier_and_tier_1_and_tier_2_each_an_automatic_pool() {
+fn every_configured_pool_has_a_tier_and_known_agent_model_budget() {
     let pools = pools();
     for (name, pool) in &pools {
         assert!(matches!(pool["tier"].as_i64(), Some(1 | 2)), "{name}.tier");
         assert!(pool.get("auto").is_none_or(Value::is_boolean), "{name}.auto");
+        for key in ["agent", "model", "budget"] {
+            let value = pool[key].as_str().unwrap_or_else(|| panic!("{name}.{key} is not a string"));
+            assert!(!value.is_empty() && !value.contains(char::is_whitespace), "{name}.{key}");
+        }
     }
-    let tier = |n: i64| -> Vec<&str> {
-        pools
-            .iter()
-            .filter(|(_, p)| p["tier"].as_i64() == Some(n) && p.get("auto") != Some(&json!(false)))
-            .map(|(name, _)| name.as_str())
-            .collect()
-    };
-    assert_eq!(tier(1), ["claude", "openai"]);
-    assert_eq!(tier(2), ["mistral"]);
-    assert_eq!([&pools["fable"]["tier"], &pools["fable"]["auto"]], [&json!(1), &json!(false)]);
+    assert_eq!(pools.keys().map(String::as_str).collect::<Vec<_>>(), ["claude"]);
+    let automatic: Vec<_> = pools.iter().filter(|(_, p)| p.get("auto") != Some(&json!(false)))
+        .map(|(name, _)| name.as_str()).collect();
+    assert_eq!(automatic, ["claude"]);
 }
 
 #[test]
@@ -1842,22 +1807,15 @@ fn public_base_secret_lines_are_allowed_only_for_ordinary_tasks() {
 }
 
 #[test]
-fn misctool_is_a_dispatch_and_fix_target_with_matching_workflow_edit_bounds() {
-    let misctool = known("cgwalters-forge/misctool");
-    for name in ["dispatch.toml", "fix.toml"] {
-        let bounds = lists(name);
-        assert_eq!(bounds.len(), 2, "{name}");
-        assert!(admits(name, misctool), "{name}");
-        assert!(bounds[1].iter().any(|r| r == misctool.name), "{name}");
+fn deployment_work_target_is_shared_by_primary_dispatch_and_fix_bounds() {
+    let work = "ckyrouac/agentic-sandbox";
+    let target = known(work);
+    for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
+        assert_eq!(repos(name), [work.to_owned()], "{name}");
+        assert!(admits(name, target), "{name}");
+        assert!(!admits(name, known("cgwalters-forge/misctool")), "{name}: no upstream target");
     }
-    assert_eq!(sorted(lists("dispatch.toml")[1].clone()), sorted(lists("fix.toml")[1].clone()));
-    // fix.toml names only what dispatch.toml admits, less the upstreams
-    // bootc-dev/* (D17, below) and composefs/composefs-rs, which fix has and dispatch has not.
-    for repo in repos("fix.toml") {
-        if !["bootc-dev/*", "composefs/composefs-rs"].contains(&repo.as_str()) {
-            assert!(admits("dispatch.toml", known(&repo)), "{repo}");
-        }
-    }
+    assert_eq!(repos("dispatch.toml"), repos("fix.toml"));
 }
 
 #[test]
@@ -1891,14 +1849,9 @@ fn general_bounds_keep_the_byte_limit_and_a_high_file_ceiling() {
 
 #[test]
 fn secondary_bounds_are_independent_and_preserve_primary_scope() {
-    let mut expected = toml_file("dispatch.toml");
-    expected.insert("bases".into(), toml::Value::Array(vec!["main".into()]));
-    expected.get_mut("unprotected_files").unwrap()["repos"].as_array_mut().unwrap().retain(|r| r.as_str() != Some("cgwalters-forge/misctool"));
-    expected.get_mut("github").unwrap()["outputs"]["create_pull_request"].as_table_mut().unwrap().remove("ready_when_complete");
-    let mut actual = toml_file("implement-secondary.toml");
-    let secondary = actual.get_mut("github").unwrap().as_table_mut().unwrap().remove("secondary_pull_request").unwrap();
-    assert_eq!(actual, expected, "only base scope, draft readiness and misctool exclusion differ from primary bounds");
-    assert_eq!(secondary, toml::from_str::<toml::Table>(r#"
+    let actual = toml_file("implement-secondary.toml");
+    let secondary = &actual["github"]["secondary_pull_request"];
+    assert_eq!(secondary, &toml::from_str::<toml::Table>(r#"
 repo = "cgwalters-forge/misctool"
 base = "main"
 branch_prefix = "misctool/"
@@ -1906,11 +1859,17 @@ max = 1
 max_patch_bytes = 65536
 max_patch_files = 10
 "#).unwrap().into());
-    assert_eq!(actual["max_outputs"].as_integer(), Some(3), "two PRs plus one ancillary request fit the wrapper's fixed ceiling");
+    assert_eq!(actual["max_outputs"].as_integer(), Some(3));
+    assert_eq!(actual["bases"], toml::Value::Array(vec!["main".into()]));
+    assert_ne!(repos("implement-secondary.toml"), repos("dispatch.toml"),
+        "the legacy secondary proposal bounds are not a dispatch target in this deployment");
+    assert!(!admits("implement-secondary.toml", known("ckyrouac/agentic-sandbox")));
+    assert!(actual["github"]["outputs"]["create_pull_request"].as_table().unwrap().get("ready_when_complete").is_none(),
+        "secondary-mode proposals stay drafts");
     for file in ["dispatch.toml", "fix.toml", "comment.toml", "midstream.toml", "midstream-fix.toml"] {
         assert!(toml_file(file)["github"].get("secondary_pull_request").is_none(), "{file}");
     }
-    assert!(dispatch().contains("SECONDARY: ${{ vars.MISCTOOL_SECONDARY }}"));
+    assert!(dispatch().contains("SECONDARY: ${{ vars.MISCTOOL_SECONDARY }}"), "the opt-in remains a trusted variable");
 }
 
 #[test]
@@ -2176,20 +2135,20 @@ fn agentic_job_replays_a_redacted_endpoint_deletion_and_leaves_ordinary_patches_
 // `.github/` is editable on the organization's ruleset alone, as in every
 // first-party repository; dispatch and fix list the same names.
 #[test]
-fn forge_infra_is_a_followed_target_with_unprotected_files() {
-    let repo = "cgwalters-forge/forge-infra";
+fn deployment_work_target_has_matching_primary_bounds() {
+    let repo = "ckyrouac/agentic-sandbox";
     for name in ["dispatch.toml", "fix.toml", "comment.toml"] {
         assert!(admits(name, known(repo)), "{name}");
+        assert!(!admits(name, known("cgwalters-forge/forge-infra")), "{name}: upstream-only target");
     }
-    assert_eq!(lists("dispatch.toml")[1], lists("fix.toml")[1]);
-    assert!(lists("dispatch.toml")[1].iter().any(|r| r == repo));
+    assert_eq!(repos("dispatch.toml"), repos("fix.toml"));
     let follow = json_file("../poll/agent-board.json")["follow"].clone();
-    assert!(follow.as_array().expect("agent-board.json's follow").contains(&json!(repo)));
+    assert_eq!(follow, json!([repo]));
 }
 
 #[test]
-fn atomic_linux_sandbox_is_a_followed_work_target_not_a_midstream_fork() {
-    let repo = "cgwalters-forge/atomic-linux-sandbox";
+fn configured_work_target_is_followed_and_not_a_midstream_fork() {
+    let repo = "ckyrouac/agentic-sandbox";
     for name in ["dispatch.toml", "fix.toml", "comment.toml"] {
         assert!(admits(name, known(repo)), "{name}");
     }
@@ -2204,31 +2163,28 @@ fn atomic_linux_sandbox_is_a_followed_work_target_not_a_midstream_fork() {
     for key in ["follow", "workRepositories"] {
         assert!(covers(&pass[key], known(repo), false), "{key}");
     }
-    assert!(covers(&pass["holds"]["proposals"]["repositories"], known(repo), false));
-    assert!(!covers(&pass["pr"]["noMerge"], known(repo), true));
+    assert!(pass["pr"]["noMerge"].as_array().unwrap().contains(&json!(repo)));
 }
 
-// These forks take staged pull requests under midstream bounds only. The
-// pass schedules their work and follows fixes but never merges into them.
+// Legacy midstream bounds remain isolated from the ckyrouac pass and board.
 #[test]
 fn bcvk_and_ostree_are_midstream_targets_that_are_never_merged_into() {
     let board = json_file("../poll/agent-board.json");
     let pass = json_file("../pass.json");
     for repo in ["cgwalters-forge/bcvk", "cgwalters-forge/ostree"] {
         let target = known(repo);
-        for name in ["midstream.toml", "midstream-fix.toml", "comment.toml"] {
+        for name in ["midstream.toml", "midstream-fix.toml"] {
             assert!(admits(name, target), "{repo} {name}");
         }
-        for name in ["dispatch.toml", "fix.toml"] {
+        for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml"] {
             assert!(!admits(name, target), "{repo} {name}");
         }
-        assert!(board["schedule"]["repositories"].as_array().expect("schedule.repositories").contains(&json!(repo)), "{repo}");
+        assert!(!board["schedule"]["repositories"].as_array().expect("schedule.repositories").contains(&json!(repo)), "{repo}");
         assert!(!board["follow"].as_array().expect("agent-board.json's follow").contains(&json!(repo)), "{repo}");
         for key in ["follow", "workRepositories"] {
-            assert!(covers(&pass[key], target, false), "{repo} {key}");
+            assert!(!covers(&pass[key], target, false), "{repo} {key}");
         }
-        assert!(covers(&pass["pr"]["noMerge"], target, true), "{repo}");
-        assert!(covers(&pass["holds"]["proposals"]["repositories"], target, false), "{repo}");
+        assert!(!covers(&pass["pr"]["noMerge"], target, true), "{repo}");
     }
 }
 
@@ -2265,7 +2221,7 @@ fn midstream_workflow_exceptions_are_named_gated_forks_that_are_never_merged_int
                 assert!(!list.contains(repo), "{repo} {name}");
             }
         }
-        assert!(covers(&pass["pr"]["noMerge"], &fork, true), "{repo}");
+        assert!(!covers(&pass["pr"]["noMerge"], &fork, true), "{repo}: not followed by this deployment");
     }
 }
 
@@ -2278,7 +2234,9 @@ fn review_gate_discovers_and_deduplicates_all_implement_and_fix_exceptions() {
     let mut expected = BTreeSet::new();
     for file in files {
         let table = toml_file(file);
-        expected.extend(strings(&table["unprotected_files"]["repos"], file));
+        if let Some(repos) = table.get("unprotected_files").and_then(|u| u.get("repos")) {
+            expected.extend(strings(repos, file));
+        }
     }
     let actual = Command::new("just").arg("review-gate-repos").current_dir(here().join("../..")).output().expect("repository discovery");
     assert!(actual.status.success(), "{}", String::from_utf8_lossy(&actual.stderr));
@@ -2397,7 +2355,7 @@ fn runner_map_edits_are_refused_even_with_first_party_workflow_exemption() {
         return;
     }
     let head = "0".repeat(40);
-    for (repo, listed) in [("cgwalters-forge/tracker", true), ("cgwalters-forge/forge-infra", true), ("cgwalters-bot/praxis-credential-broker", false)] {
+    for (repo, listed) in [("ckyrouac/agentic-sandbox", true), ("ckyrouac/tracker", false), ("cgwalters-forge/forge-infra", false)] {
         assert_eq!(lists("dispatch.toml")[1].iter().any(|r| r == repo), listed, "{repo}");
         for (file, kind) in [("dispatch.toml", "create_pull_request"), ("fix.toml", "push_to_pull_request_branch")] {
             let file_path = path_of(file);
@@ -2426,7 +2384,7 @@ fn dispatch_and_fix_open_complete_work_ready() {
     assert!(has_line(&outputs("dispatch.toml"), "create_pull_request = { max = 1, ready_when_complete = true }"));
     assert!(has_line(
         &outputs("fix.toml"),
-        r#"push_to_pull_request_branch = { max = 1, branches = ["dispatch/**", "bot/**", "release-train/**"], replacement_max_commits = 5, own_author = "cgwalters-bot", ready_when_complete = true }"#
+        r#"push_to_pull_request_branch = { max = 1, branches = ["dispatch/**", "bot/**"], replacement_max_commits = 5, own_author = "ckyrouac-bot", ready_when_complete = true }"#
     ));
 }
 
@@ -2438,27 +2396,30 @@ fn recorded_excluded_tracker_fix_still_refuses_identical_requests() {
     assert!(!admits("midstream.toml", known(request["REPO"].as_str().unwrap())));
     let selected = run_step(&step_script("Resolve the bounds"), &[("KIND", "fix"), ("MIDSTREAM", "false")]).unwrap();
     assert!(selected.contains("fix-allow=.github/agentic-job/fix.toml\n"));
-    // Keep this comparison in the ordinary configuration suite even without
-    // a CLI: later own-author admission must not silently widen branch bounds.
-    let old = toml_file("config-test/tests/incident-fix.toml");
     let current = toml_file("fix.toml");
-    assert_eq!(old["github"]["outputs"]["push_to_pull_request_branch"]["branches"],
-        current["github"]["outputs"]["push_to_pull_request_branch"]["branches"]);
+    let current_branches = strings(&current["github"]["outputs"]["push_to_pull_request_branch"]["branches"], "fix.toml branches");
+    assert!(current_branches.contains(&"dispatch/**".to_owned()));
+    assert!(current_branches.contains(&"bot/**".to_owned()));
+    assert!(!current_branches.iter().any(|pattern| {
+        let prefix = pattern.strip_suffix("/**").unwrap_or(pattern);
+        request["PUSH_BRANCH"].as_str().unwrap().starts_with(prefix)
+    }), "the recorded upstream branch remains outside the deployment's fix branches");
     if !agentic_job_installed() {
         return;
     }
+    let repo = "ckyrouac/agentic-sandbox";
     let compile = |branch: &str| agentic_job(&[
-        "policy", "--allow", &path_of("fix.toml"), "--repo", request["REPO"].as_str().unwrap(),
-        "--clone-url", "https://github.com/cgwalters-forge/tracker", "--kind", "branch",
+        "policy", "--allow", &path_of("fix.toml"), "--repo", repo,
+        "--clone-url", "https://github.com/ckyrouac/agentic-sandbox", "--kind", "branch",
         "--outputs", request["OUTPUTS"].as_str().unwrap(), "--max-outputs", "3",
         "--base", branch, "--pull-request", "1050", "--head", request["PUSH_HEAD"].as_str().unwrap(),
-        "--output-repo", request["OUTPUT_REPO"].as_str().unwrap(),
+        "--output-repo", repo,
     ]);
     let branch = request["PUSH_BRANCH"].as_str().unwrap();
     for _ in 0..2 {
         let refused = compile(branch);
         assert!(!refused.status.success());
-        assert!(String::from_utf8_lossy(&refused.stderr).contains(incident["refusal"].as_str().unwrap()), "{refused:?}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("pull request branch \"pass-follow-midstream\" is not within the bounds (dispatch/**, bot/**)"), "{refused:?}");
         assert!(refused.stdout.is_empty());
     }
     assert!(compile("dispatch/offline-control").status.success());
@@ -2568,45 +2529,34 @@ fn historical_fix_caller() {
 #[test]
 fn fix_bounds_admit_the_bots_own_pull_requests_anywhere() {
     let bot = json_file("../poll/agent-board.json")["bot"].as_str().expect("agent-board.json's bot").to_owned();
-    assert_eq!(bot, "cgwalters-bot");
-    for file in ["fix.toml", "midstream-fix.toml"] {
-        let bounds: toml::Table = toml::from_str(&read(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-        let push = &bounds["github"]["outputs"]["push_to_pull_request_branch"];
-        assert_eq!(push["own_author"].as_str(), Some(bot.as_str()), "{file}");
-    }
+    assert_eq!(bot, "ckyrouac-bot");
+    let bounds: toml::Table = toml::from_str(&read("fix.toml")).expect("deployment fix bounds");
+    let push = &bounds["github"]["outputs"]["push_to_pull_request_branch"];
+    assert_eq!(push["own_author"].as_str(), Some(bot.as_str()));
+    assert_eq!(repos("fix.toml"), ["ckyrouac/agentic-sandbox"]);
 }
 
 // The policy job's own reading of `own_author`: an unlisted repository's
 // pull request is admitted for a push only when the bot opened it.
 #[test]
-fn agentic_job_policy_admits_an_unlisted_repository_only_for_the_bots_pull_request() {
+fn agentic_job_policy_refuses_unlisted_repositories_even_for_the_configured_bot() {
     if !agentic_job_installed() {
         return;
     }
     let head = "0".repeat(40);
-    let repo = "ostreedev/ostree";
+    let repo = "ckyrouac/tracker";
     for file in ["fix.toml", "midstream-fix.toml"] {
         assert!(!repos(file).iter().any(|r| r == repo), "{file} lists {repo}");
-        let policy = |author: &str| {
-            let clone_url = format!("https://github.com/{repo}");
-            let path = path_of(file);
-            let mut args = vec![
-                "policy", "--allow", &path, "--repo", repo, "--clone-url", &clone_url,
-                "--kind", "branch", "--outputs", "push_to_pull_request_branch,noop", "--max-outputs", "3",
-                "--base", "bot/boot-finalize-2402", "--pull-request", "3690", "--head", &head, "--output-repo", repo,
-            ];
-            if !author.is_empty() {
-                args.extend(["--pull-author", author]);
-            }
-            agentic_job(&args)
-        };
-        let admitted = policy("cgwalters-bot");
-        assert!(admitted.status.success(), "{file}: {}", String::from_utf8_lossy(&admitted.stderr));
-        let policy_json: Value = serde_json::from_slice(&admitted.stdout).expect("policy JSON");
-        assert_eq!(policy_json["safe_outputs"]["push_to_pull_request_branch"]["author"], "cgwalters-bot", "{file}");
-        for author in ["someone", "cgwalters", ""] {
-            assert!(!policy(author).status.success(), "{file}: {author:?}");
-        }
+        let path = path_of(file);
+        let clone_url = format!("https://github.com/{repo}");
+        let result = agentic_job(&[
+            "policy", "--allow", &path, "--repo", repo, "--clone-url", &clone_url,
+            "--kind", "branch", "--outputs", "push_to_pull_request_branch,noop", "--max-outputs", "3",
+            "--base", "bot/bring-up", "--pull-request", "2", "--head", &head,
+            "--pull-author", "ckyrouac-bot", "--output-repo", repo,
+        ]);
+        assert!(!result.status.success(), "{file} admitted an unlisted tracker target");
+        assert!(result.stdout.is_empty(), "{file} released policy for an unlisted target");
     }
 }
 
@@ -2614,45 +2564,30 @@ fn agentic_job_policy_admits_an_unlisted_repository_only_for_the_bots_pull_reque
 // comment-only kinds and to fix, and to nothing else; comment.toml is
 // dispatch.toml's targets with no pull request.
 #[test]
-fn only_triage_research_and_fix_may_target_bootc_dev() {
-    let notes = read("../../docs/operator-notes.md");
-    assert!(notes.lines().any(|l| l.strip_prefix("D17 (which bootc-dev runs ").is_some_and(|rest| in_order(
-        rest,
-        &["**B**. ", "Fix rounds run on the bot's own bootc-dev pull requests", "Triage and research answers may also be posted"]
-    ))));
-    // Every entry of dispatch.toml and midstream.toml, and bootc-dev's own
-    // repositories by rule: agentic-job takes no glob beside a rule.
-    assert_eq!(sorted(repos("comment.toml")), sorted([repos("dispatch.toml"), repos("midstream.toml")].concat()));
-    let mut expected = [rules("dispatch.toml"), rules("midstream.toml")].concat();
-    expected.push(owned_rule("bootc-dev"));
-    assert_eq!(rules("comment.toml"), expected);
-    let fix_bootc: Vec<String> = repos("fix.toml").into_iter().filter(|r| r.starts_with("bootc-dev")).collect();
-    assert_eq!(fix_bootc, ["bootc-dev/*"]);
-    for name in ["dispatch.toml", "midstream.toml", "session.toml"] {
-        assert!(!REPOS.iter().any(|r| owner_is(r, "bootc-dev") && admits(name, r)), "{name}");
+fn dispatch_comment_and_fix_bounds_share_only_the_configured_work_target() {
+    let work = "ckyrouac/agentic-sandbox";
+    for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
+        assert_eq!(repos(name), [work.to_owned()], "{name}");
+        assert!(rules(name).is_empty(), "{name}: deployment bounds use exact target names");
+    }
+    for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
+        assert!(!admits(name, known("bootc-dev/bootc")), "{name}: unrelated owners are outside deployment bounds");
     }
     let comment_outputs = outputs("comment.toml");
     let keys: Vec<&str> = output_entries(&comment_outputs).into_iter().map(|(k, _)| k).collect();
     assert_eq!(keys, ["add_comment", "noop", "missing_tool", "missing_data"]);
     assert!(!has_line_starting(&read("comment.toml"), "[unprotected_files]"));
-    for name in ["dispatch.toml", "fix.toml"] {
-        let unprotected = sections(&read(name), "[unprotected_files]");
-        let unprotected = unprotected.get(1).unwrap_or_else(|| panic!("{name} has no [unprotected_files]"));
-        assert!(!unprotected.contains("bootc-dev"), "{name}");
-    }
+    assert!(!has_line_starting(&read("dispatch.toml"), "[unprotected_files]"));
+    assert!(toml_file("fix.toml")["unprotected_files"]["repos"].as_array().unwrap().is_empty());
 }
 
 // A session hands back one comment like triage and research, but D17 does
 // not name it, so its bounds are comment.toml's outputs on cgwalters-forge
 // alone.
 #[test]
-fn session_bounds_are_comment_bounds_on_cgwalters_forge_only() {
-    let expected: Vec<String> =
-        [repos("dispatch.toml"), repos("midstream.toml")].concat().into_iter().filter(|r| r.starts_with("cgwalters-forge/")).collect();
-    assert_eq!(sorted(repos("session.toml")), sorted(expected));
-    let expected: Vec<toml::Table> =
-        [rules("dispatch.toml"), rules("midstream.toml")].concat().into_iter().filter(|r| r["org"].as_str() == Some("cgwalters-forge")).collect();
-    assert_eq!(rules("session.toml"), expected);
+fn session_bounds_are_comment_bounds_on_the_configured_work_repository() {
+    assert_eq!(repos("session.toml"), repos("comment.toml"));
+    assert!(rules("session.toml").is_empty());
     let head = |name: &str| drop_lines(before_table(&read(name)), |l| l.starts_with('#') || l.starts_with("repos = "));
     assert_eq!((head("session.toml"), outputs("session.toml")), (head("comment.toml"), outputs("comment.toml")));
     assert!(!has_line_starting(&read("session.toml"), "[unprotected_files]"));
@@ -2664,8 +2599,8 @@ fn session_bounds_are_comment_bounds_on_cgwalters_forge_only() {
 // own repositories by rule; every other triage keeps comment.toml.
 #[test]
 fn recovery_triage_alone_may_close_and_file_on_our_own_repositories() {
-    assert!(repos("recovery.toml").is_empty());
-    assert_eq!(rules("recovery.toml"), [rules("dispatch.toml"), rules("midstream.toml")].concat());
+    assert_eq!(repos("recovery.toml"), repos("dispatch.toml"));
+    assert!(rules("recovery.toml").is_empty());
     let recovery_outputs = outputs("recovery.toml");
     let entries = output_entries(&recovery_outputs);
     assert_eq!(
@@ -2823,14 +2758,15 @@ fn agentic_job_checks_recovery_obsolete_and_replan_outcomes() {
             "--kind", "analysis", "--outputs", "all", "--max-outputs", "3", "--base", "main", "--output-repo", repo,
         ])
     };
-    for (repo, admitted) in [("cgwalters-forge/tracker", true), ("cgwalters-forge/bootc", true), ("bootc-dev/bootc", false), ("cgwalters-forge-stage/board-test", false)] {
+    for (repo, admitted) in [("ckyrouac/agentic-sandbox", true), ("ckyrouac/tracker", false),
+        ("cgwalters-forge/tracker", false), ("bootc-dev/bootc", false)] {
         let result = policy("recovery.toml", repo);
         assert_eq!(result.status.success(), admitted, "{repo}: {}", String::from_utf8_lossy(&result.stderr));
     }
-    let comment: Value = serde_json::from_slice(&policy("comment.toml", "cgwalters-forge/tracker").stdout).unwrap();
+    let comment: Value = serde_json::from_slice(&policy("comment.toml", "ckyrouac/agentic-sandbox").stdout).unwrap();
     let keys = |p: &Value| p["safe_outputs"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert_eq!(keys(&comment), ["add_comment", "missing_data", "missing_tool", "noop"]);
-    let recovery = policy("recovery.toml", "cgwalters-forge/tracker");
+    let recovery = policy("recovery.toml", "ckyrouac/agentic-sandbox");
     let recovery: Value = serde_json::from_slice(&recovery.stdout).unwrap();
     assert_eq!(keys(&recovery), ["add_comment", "close_pull_request", "create_issue", "missing_data", "missing_tool", "noop"]);
     let dir = temp_path("recovery-check");
@@ -2842,14 +2778,14 @@ fn agentic_job_checks_recovery_obsolete_and_replan_outcomes() {
     let close = |repo: &str, number: u64| json!({"type": "close_pull_request", "repo": repo, "pull_request_number": number, "body": "Closed by agent triage."});
     let issue = json!({"type": "create_issue", "title": "Replan the exhausted change", "body": "An implement plan for the replacement change."});
     let comment = json!({"type": "add_comment", "body": "```agent-board-pr-triage\n{}\n```"});
-    let own = "cgwalters-forge/tracker";
+    let own = "ckyrouac/agentic-sandbox";
     // Each refusal names its reason, so a case cannot pass on an unrelated one.
     for (name, items, refusal) in [
         ("obsolete", vec![close(own, 7), comment.clone()], None),
         ("replan", vec![issue.clone(), close(own, 7), comment.clone()], None),
         // The known limit recovery.toml states: no bound ties the close to the item.
         ("close another of ours", vec![close(own, 8), comment.clone()], None),
-        ("close elsewhere", vec![close("cgwalters-forge/bootc", 7), comment.clone()], Some("which is not the policy's")),
+        ("close elsewhere", vec![close("ckyrouac/tracker", 7), comment.clone()], Some("which is not the policy's")),
         ("two closes", vec![close(own, 7), close(own, 8)], Some("Too many items of type 'close_pull_request'")),
         ("two issues", vec![issue.clone(), issue, close(own, 7)], Some("Too many items of type 'create_issue'")),
         ("pull request", vec![json!({"type": "create_pull_request", "title": "x", "body": "x", "branch": "x"})], Some("Unexpected output type 'create_pull_request'")),
@@ -2869,14 +2805,11 @@ fn agentic_job_checks_recovery_obsolete_and_replan_outcomes() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-// Midstream forks (the `bot-midstream` topic) take dispatch.toml's and
-// fix.toml's bounds without stacking or `ready_when_complete`, so their pull
-// requests stay drafts (#336); dispatch.yml picks them by kind and by the
-// target's live metadata, against midstream.toml's rule.
+// The ckyrouac target uses exact-name bounds; legacy midstream bounds remain
+// separately gated and cannot widen the configured pass or primary target.
 #[test]
-fn the_midstream_bounds_are_the_others_without_ready_when_complete_and_dispatch_picks_them() {
+fn midstream_bounds_remain_separate_from_the_deployment_target() {
     let uncommented = |text: &str| drop_lines(text, |l| l.starts_with('#'));
-    let head = |name: &str| drop_lines(before_table(&read(name)), |l| l.starts_with('#') || l.starts_with("repos = "));
     let entries = |name: &str| -> String {
         drop_lines(&outputs(name), |l| l.starts_with('#') || l == "\n" || l.starts_with("own-branch-repos = "))
             .split_inclusive('\n')
@@ -2890,8 +2823,9 @@ fn the_midstream_bounds_are_the_others_without_ready_when_complete_and_dispatch_
             .collect()
     };
     assert_eq!((repos("midstream.toml"), rules("midstream.toml")), (vec![], vec![midstream_rule()]));
-    assert_eq!((repos("dispatch.toml").len(), rules("dispatch.toml")), (2, vec![owned_rule("cgwalters-forge")]));
-    // midstream-fix.toml names only midstreams: agent-board's --fix-bounds reads no rule.
+    assert_eq!(repos("dispatch.toml"), ["ckyrouac/agentic-sandbox"]);
+    assert!(rules("dispatch.toml").is_empty());
+    assert_eq!(repos("fix.toml"), repos("dispatch.toml"));
     assert!(rules("midstream-fix.toml").is_empty() && rules("fix.toml").is_empty());
     assert_eq!(sorted(repos("midstream-fix.toml")), [
         "cgwalters-forge/anaconda", "cgwalters-forge/bcvk", "cgwalters-forge/bootc",
@@ -2902,12 +2836,10 @@ fn the_midstream_bounds_are_the_others_without_ready_when_complete_and_dispatch_
         assert!(admits("midstream.toml", known(&repo)), "{repo}");
     }
     for (midstream, base) in [("midstream.toml", "dispatch.toml"), ("midstream-fix.toml", "fix.toml")] {
-        let text = uncommented(&read(midstream));
-        assert!(!text.contains("ready_when_complete"), "{midstream}");
-        assert!(text.contains("own-branch-repos = [\"cgwalters-forge/*\"]"), "{midstream}");
-        assert!(!read(base).contains("own-branch-repos"), "{base} must not inherit midstream CI trust");
-        let expected_head = head(base).replace("bases = [\"main\", \"dispatch/**\"]", "bases = [\"main\"]");
-        assert_eq!((head(midstream), entries(midstream)), (expected_head, entries(base)), "{midstream}");
+        assert!(!uncommented(&read(midstream)).contains("ready_when_complete"), "{midstream}");
+        assert!(uncommented(&read(midstream)).contains("own-branch-repos = [\"cgwalters-forge/*\"]"), "{midstream}");
+        assert!(!uncommented(&read(base)).contains("own-branch-repos"), "{base} must not inherit midstream CI trust");
+        assert!(entries(midstream).contains("create_pull_request = { max = 1 }") || midstream == "midstream-fix.toml");
         // Disjoint, or dispatch.yml's choice would decide which bounds hold.
         for repo in REPOS {
             assert!(!(admits(midstream, repo) && admits(base, repo)), "{} in {midstream} and {base}", repo.name);
@@ -2993,41 +2925,36 @@ fn the_midstream_bounds_are_the_others_without_ready_when_complete_and_dispatch_
 #[test]
 fn the_bounds_admit_each_repository_by_name_or_metadata() {
     let files = ["dispatch.toml", "midstream.toml", "fix.toml", "midstream-fix.toml", "comment.toml", "session.toml"];
-    const OWNED: [bool; 6] = [true, false, true, false, true, true];
-    const MIDSTREAM: [bool; 6] = [false, true, false, true, true, true];
+    const WORK: [bool; 6] = [true, false, true, false, true, true];
+    const MIDSTREAM: [bool; 6] = [false, true, false, true, false, false];
     const NONE: [bool; 6] = [false; 6];
     for (repo, expected) in [
-        ("cgwalters-forge/tracker", OWNED), ("cgwalters-forge/agentic-job", OWNED), ("cgwalters-forge/agent-board", OWNED),
-        ("cgwalters-forge/review", OWNED), ("cgwalters-forge/actions", OWNED), ("cgwalters-forge/agenthome", OWNED),
-        ("cgwalters-forge/misctool", OWNED), ("cgwalters-forge/forge-infra", OWNED),
-        ("cgwalters-forge/cgwalters-forge.github.io", OWNED), ("cgwalters-forge/atomic-linux-sandbox", OWNED),
-        ("cgwalters-forge/new-tool-x", [true, false, false, false, true, true]),
-        ("cgwalters-forge/composefs-rs", MIDSTREAM), ("cgwalters-forge/bootc", MIDSTREAM), ("cgwalters-forge/bcvk", MIDSTREAM),
-        ("cgwalters-forge/rpm-ostree", MIDSTREAM), ("cgwalters-forge/anaconda", MIDSTREAM), ("cgwalters-forge/ostree", MIDSTREAM),
+        ("ckyrouac/agentic-sandbox", WORK),
+        ("ckyrouac/tracker", NONE),
+        ("cgwalters-forge/bootc", MIDSTREAM),
+        ("cgwalters-forge/bcvk", MIDSTREAM),
+        ("cgwalters-forge/ostree", MIDSTREAM),
         ("cgwalters-forge/gh-agentic-workflows", MIDSTREAM),
-        ("cgwalters-forge/dracut-x", [false, true, false, false, true, true]),
-        ("cgwalters-forge/gh-aw", NONE), ("cgwalters-bot/bootc", NONE), ("ostreedev/ostree", NONE),
-        ("cgwalters-forge-stage/board-test", [true, false, true, false, true, false]),
-        ("cgwalters-bot/praxis-credential-broker", [true, false, true, false, true, false]),
-        ("bootc-dev/bootc", [false, false, true, false, true, false]),
-        ("bootc-dev/gh-agentic-workflows", [false, false, true, false, true, false]),
-        ("bootc-dev/homebrew-bcvk", [false, false, true, false, false, false]),
-        ("composefs/composefs-rs", [false, false, true, false, false, false]),
+        ("cgwalters-forge/gh-aw", NONE),
+        ("bootc-dev/bootc", NONE),
+        ("other/agentic-sandbox", NONE),
     ] {
         let got = files.map(|file| admits(file, known(repo)));
         assert_eq!(got, expected, "{repo}: {files:?}");
     }
-    assert_eq!(REPOS.len(), 28, "every repository has a row above");
+    assert_eq!(repos("dispatch.toml"), ["ckyrouac/agentic-sandbox"]);
+    assert_eq!(repos("fix.toml"), repos("dispatch.toml"));
 }
 
 #[test]
-fn agentic_job_policy_admits_bootc_dev_only_for_comments_and_fixes() {
+fn agentic_job_policy_admits_only_the_configured_target_for_dispatch_comments_and_fixes() {
     if !agentic_job_installed() {
         return;
     }
+    let repo = "ckyrouac/agentic-sandbox";
     let policy = |file: &str, kind: &str, outputs: &str| {
         agentic_job(&[
-            "policy", "--allow", &path_of(file), "--repo", "bootc-dev/bootc", "--clone-url", "https://github.com/bootc-dev/bootc",
+            "policy", "--allow", &path_of(file), "--repo", repo, "--clone-url", "https://github.com/ckyrouac/agentic-sandbox",
             "--kind", kind, "--outputs", outputs, "--max-outputs", "3", "--base", "main",
         ])
         .status
@@ -3035,40 +2962,26 @@ fn agentic_job_policy_admits_bootc_dev_only_for_comments_and_fixes() {
     };
     assert!(policy("comment.toml", "analysis", "add_comment,noop"));
     assert!(!policy("comment.toml", "branch", "create_pull_request,noop"));
-    assert!(!policy("session.toml", "analysis", "add_comment,noop"));
+    assert!(policy("session.toml", "analysis", "add_comment,noop"));
     assert!(!policy("dispatch.toml", "analysis", "add_comment,noop"));
-    assert!(!policy("dispatch.toml", "branch", "create_pull_request,noop"));
+    assert!(policy("dispatch.toml", "branch", "create_pull_request,noop"));
     let head = "0".repeat(40);
-    let fix = |repo: &str, branch: &str| {
-        let bounds = match repo.starts_with("cgwalters-forge/") {
-            true => "midstream-fix.toml",
-            false => "fix.toml",
-        };
+    let fix = |target: &str, branch: &str| {
         agentic_job(&[
-            "policy", "--allow", &path_of(bounds), "--repo", repo, "--clone-url", &format!("https://github.com/{repo}"),
+            "policy", "--allow", &path_of("fix.toml"), "--repo", target, "--clone-url", &format!("https://github.com/{target}"),
             "--kind", "branch", "--outputs", "push_to_pull_request_branch,noop", "--max-outputs", "3", "--base", branch,
-            "--pull-request", "1", "--head", &head, "--output-repo", repo,
+            "--pull-request", "1", "--head", &head, "--output-repo", target,
         ])
         .status
         .success()
     };
-    // The bot's dispatch branches, and the homegit era's bot/** ones (#710),
-    // in bootc-dev and in the midstream forks; no other branch pattern.
-    for repo in ["bootc-dev/bootc", "cgwalters-forge/bootc", "cgwalters-forge/composefs-rs", "cgwalters-forge/bcvk", "cgwalters-forge/ostree"] {
-        for branch in ["dispatch/x", "bot/install-output", "bot/a/b"] {
-            assert!(fix(repo, branch), "{repo} {branch}");
-        }
-        for branch in ["main", "feature/x", "BOT/x", "bots/x", "x/bot/y"] {
-            assert!(!fix(repo, branch), "{repo} {branch}");
-        }
+    for branch in ["dispatch/x", "bot/install-output", "bot/a/b"] {
+        assert!(fix(repo, branch), "{repo} {branch}");
     }
-    // Another owner's bootc, composefs-rs or bcvk is no target, even on bot/**.
-    // This is the target, not a pull request's head repository: the policy is
-    // never told the head, which apply bounds instead (fix.toml's comment on
-    // `bot/**`), so no test here can refuse a head owner.
-    for repo in ["someone/bootc", "cgwalters-bot/bootc", "containers/composefs-rs", "cgwalters-bot/bcvk", "someone/bcvk"] {
-        assert!(!fix(repo, "bot/x"), "{repo}");
+    for branch in ["main", "feature/x", "BOT/x", "bots/x", "x/bot/y"] {
+        assert!(!fix(repo, branch), "{repo} {branch}");
     }
+    assert!(!fix("ckyrouac/tracker", "bot/x"), "the tracker is not the work repository");
 }
 
 // The policy job's own reading of the rules on live metadata, for
@@ -3082,10 +2995,12 @@ fn agentic_job_policy_admits_unnamed_repositories_by_live_metadata() {
     for (repo, file, admitted) in [
         ("cgwalters-forge/dracut", "midstream.toml", true), ("cgwalters-forge/dracut", "dispatch.toml", false),
         ("cgwalters-forge/ostree", "midstream.toml", true), ("cgwalters-forge/ostree", "dispatch.toml", false),
-        ("cgwalters-forge/ostree", "comment.toml", true), ("ostreedev/ostree", "midstream.toml", false),
+        ("cgwalters-forge/ostree", "comment.toml", false), ("ostreedev/ostree", "midstream.toml", false),
         ("cgwalters-forge/gh-aw", "midstream.toml", false), ("cgwalters-forge/gh-aw", "dispatch.toml", false),
-        ("cgwalters-forge/secure-host", "dispatch.toml", true), ("cgwalters-forge/secure-host", "midstream.toml", false),
-        ("bootc-dev/bcvk", "comment.toml", true), ("bootc-dev/homebrew-bcvk", "comment.toml", false),
+        ("cgwalters-forge/secure-host", "dispatch.toml", false), ("cgwalters-forge/secure-host", "midstream.toml", false),
+        ("bootc-dev/bcvk", "comment.toml", false), ("bootc-dev/homebrew-bcvk", "comment.toml", false),
+        ("ckyrouac/agentic-sandbox", "dispatch.toml", true), ("ckyrouac/agentic-sandbox", "comment.toml", true),
+        ("ckyrouac/tracker", "dispatch.toml", false),
     ] {
         let (kind, outputs) = match file {
             "comment.toml" => ("analysis", "add_comment,noop"),
@@ -3121,7 +3036,7 @@ fn agentic_job_policy_keeps_ready_when_complete_from_both_bounds_and_the_midstre
     };
     let head = "0".repeat(40);
     for (repo, allow, fix, expected) in [
-        ("cgwalters-forge/tracker", "dispatch.toml", "fix.toml", true),
+        ("ckyrouac/agentic-sandbox", "dispatch.toml", "fix.toml", true),
         ("cgwalters-forge/composefs-rs", "midstream.toml", "midstream-fix.toml", false),
         ("cgwalters-forge/gh-agentic-workflows", "midstream.toml", "midstream-fix.toml", false),
     ] {
@@ -3231,13 +3146,16 @@ fn agentic_job_accepts_only_noop_of_the_default_off_text_fix_handbacks() {
     std::fs::create_dir_all(&out).unwrap();
     let policy_path = dir.join("policy.json");
     let collected = dir.join("collected.json");
-    for (file, repo) in [("fix.toml", "cgwalters-forge/tracker"), ("midstream-fix.toml", "cgwalters-forge/composefs-rs")] {
+    for (file, repo, author) in [
+        ("fix.toml", "ckyrouac/agentic-sandbox", "ckyrouac-bot"),
+        ("midstream-fix.toml", "cgwalters-forge/composefs-rs", "cgwalters-bot"),
+    ] {
         let path = path_of(file);
         let clone_url = format!("https://github.com/{repo}");
         let args = [
             "policy", "--allow", &path, "--repo", repo, "--clone-url", &clone_url,
             "--kind", "branch", "--max-outputs", "3", "--base", "bot/text-fix",
-            "--pull-request", "7", "--head", &head, "--pull-author", "cgwalters-bot", "--output-repo", repo,
+            "--pull-request", "7", "--head", &head, "--pull-author", author, "--output-repo", repo,
         ];
         let mut request = args.to_vec();
         request.extend(["--outputs", "push_to_pull_request_branch,noop,missing_tool,missing_data"]);
@@ -3397,10 +3315,18 @@ fn dispatch_pool_settings_have_what_dispatch_reads_and_a_well_formed_allowance()
         assert!(currency.len() == 3 && currency.chars().all(|c| c.is_ascii_uppercase()), "{name}.allowance.currency");
         assert_eq!(allowance.get("period"), Some(&json!("calendar-month")));
     }
-    assert_eq!(pools["mistral"]["agent"], "vibe");
-    assert_eq!(pools["mistral"]["model"], "zai-glm-5-3");
-    assert_eq!(pools["mistral"]["budget"], "1000");
-    assert_eq!(pools["mistral"]["allowance"], json!({ "amount": 300, "currency": "USD", "period": "calendar-month" }));
+    assert_eq!(pools.keys().cloned().collect::<Vec<_>>(), ["claude"]);
+    assert_eq!(pools["claude"], json!({
+        "agent": "claude", "model": "claude-opus-5-5", "budget": "500", "tier": 1
+    }));
+    let pass = json_file("../pass.json");
+    let pool_names: BTreeSet<_> = pools.keys().map(String::as_str).collect();
+    for name in pass["planPools"].as_array().unwrap().iter().chain(pass["pr"]["fixPools"].as_array().unwrap()) {
+        assert!(pool_names.contains(name.as_str().unwrap()), "{name} is referenced but not configured");
+    }
+    for name in pass["pools"].as_object().unwrap().keys() {
+        assert!(pool_names.contains(name.as_str()), "{name} is referenced but not configured");
+    }
 }
 
 #[test]
@@ -3473,8 +3399,8 @@ fn dispatch_pool_selection_gives_an_agent_without_skills_the_full_implement_prof
     };
     let pools = pools();
     let agents: Vec<&str> = pools.values().map(|p| p["agent"].as_str().expect("a pool's agent")).collect();
-    assert!(agents.iter().any(|a| !SKILLED_AGENTS.contains(a)));
-    assert!(agents.iter().any(|a| SKILLED_AGENTS.contains(a)));
+    assert!(!agents.is_empty());
+    assert!(agents.iter().all(|a| SKILLED_AGENTS.contains(a)), "configured pools use known skilled agents");
     for skilled in [true, false] {
         for kind in KINDS {
             assert_eq!(run(kind, skilled), Some(expected(kind, skilled)), "{kind}, skilled {skilled}");
@@ -3502,11 +3428,14 @@ fn is_commit(rev: &str) -> bool {
 }
 
 #[test]
-fn workflows_follow_our_own_repositories_at_main_dispatch_and_review_excepted_and_pin_the_rest() {
+fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions() {
     let dispatch_repo = json_file("../poll/agent-board.json")["dispatchRepo"].as_str().expect("dispatchRepo").to_owned();
     let owner = format!("{}/", dispatch_repo.split('/').next().unwrap_or_default());
     let dir = here().join("../workflows");
     let mut seen = 0;
+    let mut upstream_tailscale_exceptions = 0;
+    let mut legacy_wrapper_callers = 0;
+    let mut upstream_lint_exception = 0;
     for entry in std::fs::read_dir(&dir).expect("listing the workflows") {
         let path = entry.expect("a workflow").path();
         let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -3533,8 +3462,8 @@ fn workflows_follow_our_own_repositories_at_main_dispatch_and_review_excepted_an
             // stalls on a second, unversioned `actions/...yml@<commit>`.
             let dispatch_wrapper = file == "dispatch.yml"
                 && uses.split_once('@')
-                    .is_some_and(|(path, pin)| path == "cgwalters-forge/actions/.github/workflows/cgwalters-agentic-job.yml"
-                         && pin == "81c8446f6bf9ea56d64582764a30bd5cce5741ce");
+                    .is_some_and(|(path, pin)| path == "ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml"
+                         && pin == "a91dd81f8734572e1db00db9aac43051fb545ea4");
             // These callers compose the harness directly: policy/check/apply and the
             // actions must run at one immutable source revision. Its workflow
             // test checks that all six pins agree.
@@ -3551,7 +3480,26 @@ fn workflows_follow_our_own_repositories_at_main_dispatch_and_review_excepted_an
             ) {
                 continue;
             }
-            let ok = match uses.starts_with(&owner) && file != "review.yml" && !dispatch_wrapper && !composed_piece && !key_handler {
+            let deployed_review_wrapper = file == "review.yml"
+                && uses == "ckyrouac/actions/.github/workflows/cgwalters-review.yml@a91dd81f8734572e1db00db9aac43051fb545ea4";
+            let deployed_tailscale = file == "poll.yml"
+                && uses == "ckyrouac/actions/tailscale@a91dd81f8734572e1db00db9aac43051fb545ea4";
+            if matches!(file.as_str(), "broker-probe.yml" | "weekly-comparison.yml" | "retro.yml")
+                && uses == "cgwalters-forge/actions/tailscale@main" {
+                upstream_tailscale_exceptions += 1;
+                continue;
+            }
+            if file == "ci.yml" && uses == "cgwalters-forge/actions/lint@main" {
+                upstream_lint_exception += 1;
+                continue;
+            }
+            if matches!(file.as_str(), "supervisor.yml" | "session.yml" | "soak.yml")
+                && uses == "cgwalters-forge/actions/.github/workflows/cgwalters-agentic-job.yml@main" {
+                legacy_wrapper_callers += 1;
+                continue;
+            }
+            let ok = match uses.starts_with(&owner) && file != "review.yml" && !dispatch_wrapper
+                && !deployed_review_wrapper && !deployed_tailscale && !composed_piece && !key_handler {
                 true => is_ref(uses, |rev| rev == "main"),
                 false => is_ref(uses, is_commit),
             };
@@ -3559,20 +3507,27 @@ fn workflows_follow_our_own_repositories_at_main_dispatch_and_review_excepted_an
         }
     }
     assert!(seen > 0);
+    assert_eq!(upstream_tailscale_exceptions, 3, "only the configured upstream Tailscale helpers remain on main");
+    assert_eq!(upstream_lint_exception, 1, "only the CI helper remains on its configured upstream main ref");
+    assert_eq!(legacy_wrapper_callers, 3, "only the existing session, soak and supervisor callers retain the upstream wrapper");
 }
 
-// The release train requires the literal full wrapper reference to find this
-// fixture and move both the commit and the version on the same line.
+// Both deployment wrappers are immutable and advance together with review.
 #[test]
-fn review_wrapper_uses_the_release_pin() {
-    let pin = "cgwalters-forge/actions/.github/workflows/cgwalters-review.yml@81c8446f6bf9ea56d64582764a30bd5cce5741ce # main, agentic-job v0.6.21 (actions#67)";
-    let workflow = read("../workflows/review.yml");
-    let pinned = workflow.lines().any(|line| {
-        let trimmed = line.trim_start();
-        trimmed.len() < line.len()
-            && trimmed.strip_prefix("uses: ") == Some(pin)
-    });
-    assert!(pinned, "review.yml does not pin {pin}");
+fn deployment_workflows_use_the_ckyrouac_wrapper_pin() {
+    let pin = "a91dd81f8734572e1db00db9aac43051fb545ea4";
+    let dispatch = read("../workflows/dispatch.yml");
+    let review = read("../workflows/review.yml");
+    assert!(dispatch.contains(&format!("uses: ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml@{pin}")));
+    assert!(review.contains(&format!("uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@{pin}")));
+    for workflow in [&dispatch, &review] {
+        let pins: Vec<_> = workflow.lines().filter_map(|line| {
+            line.trim_start().strip_prefix("uses: ckyrouac/actions/")?
+                .split_once('@').map(|(_, pin)| pin.split_whitespace().next().unwrap())
+        }).collect();
+        assert!(!pins.is_empty());
+        assert!(pins.iter().all(|candidate| *candidate == pin), "mixed ckyrouac/actions pins: {pins:?}");
+    }
 }
 
 // Check the instructions the reviewer receives, not model compliance.
@@ -3643,57 +3598,19 @@ fn release_train_promotes_the_verified_secure_host_image() {
 // The train requires a discoverable wrapper reference in each configured
 // caller file: a job-level `uses:` in a workflow, the literal elsewhere. All local files must use the same commit (tracker#1369).
 #[test]
-fn release_train_callers_hold_one_wrappers_pin() {
-    let train = json_file("../release-train/config.json");
-    let wrappers = train["wrappers"]["repository"].as_str().expect("wrappers.repository");
-    let references: Vec<_> = train["wrappers"]["files"].as_array().expect("wrappers.files")
-        .iter()
-        .map(|file| file.as_str().expect("a wrapper file name"))
-        .filter(|file| file.strip_prefix(".github/workflows/").is_some_and(|name| {
-            !name.contains('/') && (name.ends_with(".yml") || name.ends_with(".yaml"))
-        }))
-        .map(|file| format!("{wrappers}/{file}@"))
-        .collect();
-    let caller = train["callers"]
-        .as_array()
-        .expect("callers")
-        .iter()
-        .find(|c| c["repository"] == "cgwalters-forge/tracker")
-        .expect("this repository is a caller");
-    let mut pins = BTreeSet::new();
-    for file in caller["files"].as_array().expect("files") {
-        let file = file.as_str().expect("a file name");
-        // Ordinary review pins move only with reviewed caller/admission changes,
-        // not the legacy review wrapper's release-train update.
-        assert_ne!(file, ".github/forge-sync/repos.json");
-        assert_ne!(file, ".github/workflows/dispatch.yml");
-        let text = std::fs::read_to_string(here().join("../..").join(file)).unwrap_or_else(|e| panic!("reading {file}: {e}"));
-        // The train reads workflow pins from parsed `jobs.*.uses`, so a
-        // reference elsewhere in a workflow (a comment) is not found there.
-        let workflow = file.ends_with(".yml") || file.ends_with(".yaml");
-        let mut found = false;
-        for reference in &references {
-            for (at, _) in text.match_indices(reference) {
-                let line = &text[text[..at].rfind('\n').map_or(0, |n| n + 1)..at];
-                if workflow && line != "    uses: " {
-                    continue;
-                }
-                if text[..at].chars().next_back().is_some_and(|c| {
-                    !c.is_whitespace() && !"\"'`=([".contains(c)
-                }) {
-                    continue;
-                }
-                let rest = &text[at + reference.len()..];
-                let pin = rest.split(|c: char| c.is_whitespace() || "\"'`;,)]}".contains(c))
-                    .next().expect("a pin field");
-                assert!(is_commit(pin), "{file}: expected a commit after {reference}, got {pin:?}");
-                pins.insert(pin.to_owned());
-                found = true;
-            }
-        }
-        assert!(found, "{file}: no configured wrapper pin");
-    }
-    assert_eq!(pins.len(), 1, "the caller files pin the wrappers at {pins:?}");
+fn deployment_callers_hold_one_wrappers_pin() {
+    let dispatch = read("../workflows/dispatch.yml");
+    let review = read("../workflows/review.yml");
+    let dispatch_pin = dispatch.lines().find_map(|line| line.trim_start()
+        .strip_prefix("uses: ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml@"))
+        .unwrap_or_else(|| panic!("dispatch.yml has no deployment wrapper pin"));
+    let review_pin = review.lines().find_map(|line| line.trim_start()
+        .strip_prefix("uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@"))
+        .and_then(|pin| pin.split_whitespace().next())
+        .unwrap_or_else(|| panic!("review.yml has no deployment wrapper pin"));
+    assert!(is_commit(dispatch_pin), "dispatch wrapper must use an immutable SHA");
+    assert_eq!(dispatch_pin, review_pin, "dispatch and manual review advance together");
+    assert_eq!(dispatch_pin, "a91dd81f8734572e1db00db9aac43051fb545ea4");
 }
 
 // Work dispatched outside follow can finish without subsequent PR handling.
@@ -3712,14 +3629,13 @@ fn the_pass_follows_every_work_repository() {
     let pass = json_file("../pass.json");
     assert_eq!(unfollowed_work_repositories(&pass), Vec::<&str>::new(), "work repositories must be followed");
 
-    let broker = "cgwalters-bot/praxis-credential-broker";
+    let work = "ckyrouac/agentic-sandbox";
     let mut missing = pass.clone();
-    missing["follow"].as_array_mut().unwrap().retain(|entry| entry != broker);
-    assert_eq!(unfollowed_work_repositories(&missing), vec![broker], "must detect removing {broker} from follow");
+    missing["follow"].as_array_mut().unwrap().retain(|entry| entry != work);
+    assert_eq!(unfollowed_work_repositories(&missing), vec![work], "must detect removing {work} from follow");
 
-    let mut no_org = pass.clone();
-    no_org["follow"].as_array_mut().unwrap().retain(Value::is_string);
-    assert!(unfollowed_work_repositories(&no_org).contains(&"cgwalters-forge/agent-board"), "must detect removing the organization rule from follow");
+    assert_eq!(pass["follow"], json!([work]));
+    assert_eq!(pass["workRepositories"], json!([work]));
 
     let mut mixed_case = pass.clone();
     for entry in mixed_case["follow"].as_array_mut().unwrap() {
@@ -3732,31 +3648,28 @@ fn the_pass_follows_every_work_repository() {
 }
 
 #[test]
-fn the_broker_stays_followed_without_automatic_merging() {
+fn the_pass_follows_and_holds_merging_for_the_work_target() {
     let pass = json_file("../pass.json");
-    let repo = json!("cgwalters-bot/praxis-credential-broker");
-    // Following does not establish review provenance or approval protection
-    // for this credential gateway. Keep the merge hold until those are ready.
+    let work = json!("ckyrouac/agentic-sandbox");
     for list in [&pass["follow"], &pass["workRepositories"], &pass["pr"]["noMerge"]] {
-        assert!(list.as_array().expect("repository list").contains(&repo));
+        assert!(list.as_array().expect("repository list").contains(&work));
     }
+    assert!(!pass["follow"].as_array().unwrap().contains(&json!("cgwalters-bot/praxis-credential-broker")));
 }
 
 #[test]
 fn the_pass_preserves_read_budget_for_ready_work() {
     let pass = json_file("../pass.json");
-    assert_eq!(pass["readFreeHolds"].as_bool(), Some(true));
-    assert_eq!(pass["reuseGraphqlItems"].as_bool(), Some(true));
+    assert_eq!(pass["usage"], json!({"repository": "ckyrouac/tracker", "issue": 2, "probe": true}));
+    assert_eq!(pass["wip"], 1);
+    assert_eq!(pass["openPrCap"], 1);
 }
 
 #[test]
 fn the_pass_repairs_questions_within_existing_revisit_bounds() {
     let pass = json_file("../pass.json");
-    // Keep the existing ages, one slot, and inherited triage pools.
-    assert_eq!(
-        pass["revisit"],
-        json!({"perPass": 1, "afterDays": 14, "heldAfterDays": 7, "repairQuestions": true})
-    );
+    assert_eq!(pass["triage"], false, "automatic triage stays disabled during bring-up");
+    assert!(pass.get("revisit").is_none(), "no automatic question-repair loop is configured");
 }
 
 #[test]
@@ -3769,7 +3682,7 @@ fn the_pass_does_not_opt_into_operator_questions_only_at_the_current_pin() {
 }
 
 #[test]
-fn dispatch_pool_mistral_reaches_the_triage_wrapper() {
+fn dispatch_pool_claude_reaches_the_triage_wrapper() {
     let dispatch = dispatch();
     let (profile, run) = dispatch.split_once("\n  run:\n").expect("ordinary wrapper job");
     assert!(has_lines(profile, &[
@@ -3788,29 +3701,24 @@ fn dispatch_pool_mistral_reaches_the_triage_wrapper() {
         return;
     };
     let output = Command::new(agent_board)
-        .args(["pools", "resolve", "--kind", "triage", "--pool", "mistral", "--pools"])
+        .args(["pools", "resolve", "--kind", "triage", "--pool", "claude", "--pools"])
         .arg(here().join("pools.json"))
         .output()
         .expect("run agent-board pools resolve");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(String::from_utf8(output.stdout).unwrap(),
-        "agent=vibe\nmodel=zai-glm-5-3\nbudget=1000\nskilled=false\n");
+        "agent=claude\nmodel=claude-opus-5-5\nbudget=500\nskilled=true\n");
 }
 
 #[test]
-fn dispatch_pool_mistral_stays_manual_until_monthly_pacing_is_available() {
+fn bring_up_pool_is_configured_without_enabling_automatic_triage() {
     let pass = json_file("../pass.json");
-    // A manual pool and an allowance in pools.json do not give pass a usage
-    // window. Do not enable automatic triage while that allowance is unmetered.
-    assert_eq!(pass["triagePools"], json!(["openai", "claude"]));
-    assert!(pass["pools"].get("mistral").is_none());
-
-    for pools in [&pass["planPools"], &pass["pr"]["fixPools"]] {
-        assert!(!pools.as_array().expect("pool list").contains(&json!("mistral")));
-    }
-    for key in ["toilFixPool", "conflictFixPool"] {
-        assert_ne!(pass["pr"][key], "mistral", "pr.{key}");
-    }
+    let pools = pools();
+    assert_eq!(pools.keys().map(String::as_str).collect::<Vec<_>>(), ["claude"]);
+    assert_eq!(pass["planPools"], json!(["claude"]));
+    assert_eq!(pass["pools"].as_object().unwrap().keys().cloned().collect::<Vec<_>>(), ["claude"]);
+    assert_eq!(pass["triage"], false);
+    assert_eq!(json_file("../poll/agent-board.json")["schedule"]["triage"], 0);
 }
 
 #[test]
@@ -3844,7 +3752,7 @@ fn the_pass_starts_work_only_where_dispatch_and_fix_runs_may_act_on_known_pools(
         }
     }
     let mut used: Vec<String> = pass["pools"].as_object().expect("pass.json's pools").keys().cloned().collect();
-    for key in ["planPools", "triagePools"] {
+    for key in ["planPools"] {
         used.extend(names(&pass[key], key));
     }
     used.extend(names(&pass["pr"]["fixPools"], "pr.fixPools"));

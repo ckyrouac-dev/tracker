@@ -13,7 +13,7 @@
   "triage": false,
   "planPools": ["claude"],
   "pools": {"claude": {"target": 0.95, "burst": 1}},
-  "usage": {"repository": "ckyrouac/tracker", "issue": 1, "probe": true},
+  "usage": {"repository": "ckyrouac/tracker", "issue": 2, "probe": true},
   "pr": {
     "noMerge": ["ckyrouac/agentic-sandbox", "ckyrouac/tracker"],
     "fixPools": ["claude"],
