@@ -1100,12 +1100,12 @@ test-review-caller:
     assert.match(job('review'), /^    needs: review-gate$/m);
     assert.match(job('run'), /^    needs: profile$/m);
     const review = job('review');
-    assert.match(review, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job.yml@a91dd81f8734572e1db00db9aac43051fb545ea4$/m);
+    assert.match(review, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c$/m);
     const withBlock = review.split('    with:\n')[1].split('    #')[0];
     assert.deepEqual(withBlock.trim().split('\n').map(line => line.trim().split(':')[0]), ['kind', 'repo', 'item', 'head', 'pool', 'task']);
     for (const key of ['repo', 'item', 'head', 'pool']) assert.ok(withBlock.includes(`${key}: ${expression(`inputs.${key}`)}`));
     assert.doesNotMatch(review.replace(/^ *#.*$/gm, ''), /secrets:|inherit|SAFE_OUTPUTS_PAT|INFERENCE_API_KEY|AGENT_MODEL|pools\.json|needs\.profile/);
-    assert.match(job('run'), /cgwalters-agentic-job.yml@a91dd81f8734572e1db00db9aac43051fb545ea4/);
+    assert.match(job('run'), /cgwalters-agentic-job.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c/);
     assert.match(job('run'), /SAFE_OUTPUTS_PAT: \$\{\{ secrets.CKYROUAC_BOT_PAT \}\}/);
     assert.match(dispatch, /      head:\n[^]*?        type: string\n        default: ''/);
     const gateJob = job('review-gate');
@@ -1178,12 +1178,12 @@ test-review-caller:
     assert.doesNotMatch(workflow, /^  (?:schedule|pull_request|pull_request_target|issue_comment):/m);
     assert.doesNotMatch(workflow, /^    inputs:/m);
     assert.match(workflow, /^    if: github\.event_name == 'workflow_dispatch'$/m);
-    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@a91dd81f8734572e1db00db9aac43051fb545ea4 # ckyrouac\/actions main$/m);
+    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac\/actions main$/m);
     assert.doesNotMatch(workflow.replace(/^ *#.*$/gm, ''), /secrets\.|SAFE_OUTPUTS_PAT|INFERENCE_API_KEY/);
     assert.match(workflow, /^permissions: \{\}$/m);
     assert.match(workflow, /^      contents: read\n      issues: read\n      pull-requests: write\n      actions: read\n      id-token: write\n      statuses: write$/m);
     assert.match(workflow, /^  review:\n/m);
-    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@a91dd81f8734572e1db00db9aac43051fb545ea4 # ckyrouac\/actions main$/m);
+    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac\/actions main$/m);
 
     // Keep the reusable policy bounds well-formed and tied to this deployment.
     const files = ['workflow/review.toml', 'workflow/review-command.toml'];

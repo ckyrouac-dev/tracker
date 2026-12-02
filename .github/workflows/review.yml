@@ -30,7 +30,7 @@ jobs:
   review:
     if: github.event_name == 'workflow_dispatch'
     # Base-owned policy; the head is fetched only as data inside the sandbox.
-    uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@a91dd81f8734572e1db00db9aac43051fb545ea4 # ckyrouac/actions main
+    uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac/actions main
     # The union of the wrapper's job grants: statuses for its compatibility
     # status, id-token for the tailnet join. No SAFE_OUTPUTS_PAT: the
     # wrapper gives it only to apply, the comment fallback; real reviews
