@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: cgwalters-forge/actions
+          repository: ckyrouac/actions
           ref: 81c8446f6bf9ea56d64582764a30bd5cce5741ce
           fetch-depth: 0 # also contains the earlier recorded wrapper
           path: admission-actions
@@ -82,7 +82,7 @@ jobs:
           const { runInNewContext } = require('node:vm');
           const workflow = fs.readFileSync('.github/workflows/dispatch.yml', 'utf8');
           const run = workflow.split('\n  run:\n')[1].split('\n  admission-receipt:\n')[0];
-          const [, path, pin] = /uses: cgwalters-forge\/actions\/(\.github\/workflows\/cgwalters-agentic-job\.yml)@([a-f0-9]{40})/.exec(run);
+          const [, path, pin] = /uses: ckyrouac\/actions\/(\.github\/workflows\/cgwalters-agentic-job\.yml)@([a-f0-9]{40})/.exec(run);
           const wrapper = execFileSync('git', ['-C', process.env.ADMISSION_ACTIONS || 'admission-actions', 'show', `${pin}:${path}`], { encoding: 'utf8' });
           const step = /- name: Resolve the fix comment opt-in[^]*?        run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow)[1].replace(/^ {10}/gm, '');
           const policyJob = wrapper.split('\n  policy:\n')[1].split('\n  register:\n')[0];
@@ -401,7 +401,7 @@ jobs:
           const workflow = fs.readFileSync('.github/disabled-workflows/soak.yml', 'utf8');
           const dispatch = fs.readFileSync('.github/workflows/dispatch.yml', 'utf8');
           // dispatch.yml pins this wrapper; every other caller follows main.
-          const route = /uses: (cgwalters-forge\/actions\/\.github\/workflows\/cgwalters-agentic-job\.yml)@/;
+          const route = /uses: (ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job\.yml)@/;
           assert.equal(route.exec(workflow)[1], route.exec(dispatch)[1]);
           assert.match(workflow, /cgwalters-agentic-job\.yml@main\n/);
           assert.match(workflow, /default: '90'/);
