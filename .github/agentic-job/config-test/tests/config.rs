@@ -376,7 +376,21 @@ fn here() -> PathBuf {
 
 fn read(name: &str) -> String {
     let path = here().join(name);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()))
+    if path.exists() {
+        return std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
+    }
+    let archived = if name.starts_with("../workflows/") {
+        Some(here().join(name.replace("../workflows/", "../disabled-workflows/").as_str()))
+    } else if name.ends_with(".toml") {
+        Some(here().join("../disabled-workflows/agentic-job").join(name))
+    } else {
+        None
+    };
+    archived
+        .filter(|path| path.exists())
+        .and_then(|path| std::fs::read_to_string(&path).ok())
+        .unwrap_or_else(|| panic!("reading {} (and disabled archive): not found", path.display()))
 }
 
 fn json_file(name: &str) -> Value {
@@ -412,7 +426,7 @@ fn review_corpus_freshness() {
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
-const workflow = fs.readFileSync('.github/workflows/review-corpus.yml', 'utf8');
+const workflow = fs.readFileSync('.github/disabled-workflows/review-corpus.yml', 'utf8');
 const freshness = workflow.split('\n  freshness:\n')[1].split('\n  collect:\n')[0];
 const script = /run: \|\n([^]*)/.exec(freshness)[1].replace(/^          /gm, '');
 assert.match(workflow, /cron: '17 5 \* \* \*'/);
@@ -479,7 +493,7 @@ fn review_corpus_publication() {
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
-const workflow = fs.readFileSync('.github/workflows/review-corpus.yml', 'utf8');
+const workflow = fs.readFileSync('.github/disabled-workflows/review-corpus.yml', 'utf8');
 const section = workflow.split('      - name: Publish\n')[1].split('      # A stop')[0];
 const script = section.split('        run: |\n')[1].replace(/^          /gm, '');
 const temp = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'corpus-publish-'));
@@ -649,8 +663,8 @@ fn weekly_comparison_routing() {
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
-const trigger = fs.readFileSync('.github/workflows/weekly-eval.yml', 'utf8');
-const workflow = fs.readFileSync('.github/workflows/weekly-comparison.yml', 'utf8');
+const trigger = fs.readFileSync('.github/disabled-workflows/weekly-eval.yml', 'utf8');
+const workflow = fs.readFileSync('.github/disabled-workflows/weekly-comparison.yml', 'utf8');
 const brief = fs.readFileSync('.github/agentic-job/weekly-comparison.md', 'utf8');
 const guards = [...trigger.matchAll(/    if: \$\{\{ (.*) \}\}/g)].map(m => m[1]);
 assert.equal(guards.length, 2);
@@ -1519,7 +1533,13 @@ fn agentic_job_ok(args: &[&str]) -> String {
 }
 
 fn path_of(name: &str) -> String {
-    here().join(name).to_string_lossy().into_owned()
+    let path = here().join(name);
+    let path = if path.exists() {
+        path
+    } else {
+        here().join("../disabled-workflows/agentic-job").join(name)
+    };
+    path.to_string_lossy().into_owned()
 }
 
 #[test]
@@ -1869,30 +1889,27 @@ max_patch_files = 10
     for file in ["dispatch.toml", "fix.toml", "comment.toml", "midstream.toml", "midstream-fix.toml"] {
         assert!(toml_file(file)["github"].get("secondary_pull_request").is_none(), "{file}");
     }
-    assert!(dispatch().contains("SECONDARY: ${{ vars.MISCTOOL_SECONDARY }}"), "the opt-in remains a trusted variable");
+    assert!(!dispatch().contains("MISCTOOL_SECONDARY"), "secondary publication is not routable");
 }
 
 #[test]
-fn secondary_dispatch_selection_is_opt_in_and_implement_only() {
+fn dispatch_only_selects_bringup_bounds() {
+    let workflow = dispatch();
+    assert!(!workflow.contains("midstream"));
+    assert!(!workflow.contains("MISCTOOL_SECONDARY"));
+    assert!(!workflow.contains("implement-secondary.toml"));
     let step = step_script("Resolve the bounds");
-    for activation in ["", "disabled", "true", "enabled"] {
-        for repo in ["cgwalters-forge/tracker", "cgwalters-forge/misctool", "CGWALTERS-FORGE/MISCTOOL", "cgwalters-forge/bootc"] {
-            for kind in KINDS {
-                let midstream = repo == "cgwalters-forge/bootc";
-                let allow = match kind {
-                    "triage" | "research" => "comment.toml",
-                    "session" => "session.toml",
-                    _ if midstream => "midstream.toml",
-                    "implement" if activation == "enabled" && !repo.eq_ignore_ascii_case("cgwalters-forge/misctool") => "implement-secondary.toml",
-                    _ => "dispatch.toml",
-                };
-                let fix = if midstream { "midstream-fix.toml" } else { "fix.toml" };
-                let env = [("KIND", kind), ("REPO", repo), ("SECONDARY", activation), ("MIDSTREAM", if midstream { "true" } else { "false" })];
-                assert_eq!(run_step(&step, &env),
-                    Ok(format!("allow=.github/agentic-job/{allow}\nfix-allow=.github/agentic-job/{fix}\n")),
-                    "{activation:?} {kind} {repo}");
-            }
-        }
+    for kind in KINDS {
+        let allow = match kind {
+            "triage" | "research" => "comment.toml",
+            "session" => "session.toml",
+            _ => "dispatch.toml",
+        };
+        assert_eq!(
+            run_step(&step, &[("KIND", kind)]),
+            Ok(format!("allow=.github/agentic-job/{allow}\nfix-allow=.github/agentic-job/fix.toml\n")),
+            "{kind}"
+        );
     }
 }
 
@@ -2246,7 +2263,11 @@ fn review_gate_discovers_and_deduplicates_all_implement_and_fix_exceptions() {
     for (i, file) in files.iter().enumerate() {
         let fixture = temp_path(file);
         std::fs::write(&fixture, format!("[unprotected_files]\nrepos = [\"owner/repo-{i}\", \"owner/shared\"]\n")).unwrap();
-        let source = format!(".github/agentic-job/{file}");
+        let source = if file.starts_with("midstream") {
+            format!(".github/disabled-workflows/agentic-job/{file}")
+        } else {
+            format!(".github/agentic-job/{file}")
+        };
         assert!(fixture_recipe.contains(&source), "missing {source}");
         fixture_recipe = fixture_recipe.replace(&source, &format!("'{}'", fixture.display()));
     }
@@ -2611,14 +2632,14 @@ fn recovery_triage_alone_may_close_and_file_on_our_own_repositories() {
     assert!(!has_line_starting(&read("recovery.toml"), "[unprotected_files]"));
     assert!(has_line(&dispatch(), "          PULL: ${{ steps.item.outputs.pull }}"));
     let step = step_script("Resolve the bounds");
-    for (kind, pull, midstream, allow) in [
-        ("triage", "true", "false", "recovery.toml"), ("triage", "true", "true", "recovery.toml"),
-        ("triage", "false", "false", "comment.toml"), ("triage", "", "false", "comment.toml"),
-        ("research", "false", "false", "comment.toml"), ("session", "true", "false", "session.toml"),
-        ("implement", "true", "false", "dispatch.toml"), ("implement", "true", "true", "midstream.toml"),
+    for (kind, pull, allow) in [
+        ("triage", "true", "recovery.toml"),
+        ("triage", "false", "comment.toml"), ("triage", "", "comment.toml"),
+        ("research", "false", "comment.toml"), ("session", "true", "session.toml"),
+        ("implement", "true", "dispatch.toml"),
     ] {
-        let selected = run_step(&step, &[("KIND", kind), ("PULL", pull), ("MIDSTREAM", midstream)]).unwrap();
-        assert!(selected.starts_with(&format!("allow=.github/agentic-job/{allow}\n")), "{kind} {pull} {midstream}: {selected}");
+        let selected = run_step(&step, &[("KIND", kind), ("PULL", pull)]).unwrap();
+        assert!(selected.starts_with(&format!("allow=.github/agentic-job/{allow}\n")), "{kind} {pull}: {selected}");
     }
 }
 
@@ -2856,66 +2877,21 @@ fn midstream_bounds_remain_separate_from_the_deployment_target() {
         ]
         .map(|line| format!("      {line}"))
     );
-    assert!(dispatch.contains("          MIDSTREAM: ${{ steps.target.outputs.midstream }}\n"));
-    // The decision on each repository's metadata as GitHub returns it, which
-    // a stub gh prints: midstream exactly where midstream.toml's rule admits.
-    let stub = temp_path("gh");
-    std::fs::create_dir_all(&stub).unwrap();
-    let gh = stub.join("gh");
-    std::fs::write(&gh, "#!/bin/sh\n[ \"$*\" = \"api repos/$REPO\" ] && [ -z \"$GH_FAIL\" ] && printf '%s' \"$GH_FIXTURE\"\n").unwrap();
-    std::fs::set_permissions(&gh, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let path = format!("{}:{}", stub.display(), std::env::var("PATH").unwrap());
-    let read_target = step_script("Read the target's metadata");
-    let decide = |repo: &str, fixture: &Value, fail: &str| {
-        run_step(&read_target, &[("REPO", repo), ("GH_FIXTURE", &fixture.to_string()), ("GH_FAIL", fail), ("PATH", &path)])
-    };
-    let metadata = |r: &Repo| {
-        json!({"full_name": r.name, "owner": {"login": r.name.split('/').next().unwrap()}, "fork": r.fork, "topics": r.topics, "archived": false})
-    };
-    for repo in REPOS {
-        let expected = format!("midstream={}\n", admits("midstream.toml", repo));
-        assert_eq!(decide(repo.name, &metadata(repo), ""), Ok(expected), "{}", repo.name);
-    }
-    let bootc = metadata(known("cgwalters-forge/bootc"));
-    assert_eq!(decide("CGWalters-Forge/BootC", &bootc, ""), Ok("midstream=true\n".to_owned()));
-    // The topic on a non-fork is no midstream, as agentic-job's rule needs a fork.
-    let topic = json!({"full_name": "cgwalters-forge/topic-x", "owner": {"login": "cgwalters-forge"}, "fork": false, "topics": ["bot-midstream"]});
-    assert_eq!(decide("cgwalters-forge/topic-x", &topic, ""), Ok("midstream=false\n".to_owned()));
-    // A failed or incomplete lookup, or a renamed repository, refuses: no output, not the ordinary bounds.
-    let mut renamed = bootc.clone();
-    renamed["full_name"] = json!("cgwalters-forge/bootc-x");
-    let mut partial = bootc.clone();
-    partial.as_object_mut().unwrap().remove("topics");
-    for (fixture, fail) in [(&bootc, "1"), (&renamed, ""), (&partial, ""), (&json!("not found"), "")] {
-        assert!(decide("cgwalters-forge/bootc", fixture, fail).is_err(), "{fixture} {fail}");
+    for forbidden in ["midstream", "Read the target's metadata", "steps.target.outputs", "MISCTOOL_SECONDARY"] {
+        assert!(!dispatch.contains(forbidden), "active dispatcher retains {forbidden}");
     }
     let step = step_script("Resolve the bounds");
-    let ostree = known("cgwalters-forge/ostree");
-    let mut without_topic = metadata(ostree);
-    without_topic["topics"] = json!([]);
-    assert_eq!(decide(ostree.name, &without_topic, ""), Ok("midstream=false\n".to_owned()));
-    let selected = decide(ostree.name, &metadata(ostree), "").unwrap();
-    let midstream = selected.trim().strip_prefix("midstream=").unwrap();
-    for (kind, allow) in [("implement", "midstream.toml"), ("fix", "midstream.toml"), ("triage", "comment.toml"), ("research", "comment.toml")] {
-        assert_eq!(run_step(&step, &[("KIND", kind), ("MIDSTREAM", midstream)]),
-            Ok(format!("allow=.github/agentic-job/{allow}\nfix-allow=.github/agentic-job/midstream-fix.toml\n")), "{kind}");
-    }
-    for (midstream, allow, fix) in [("true", "midstream.toml", "midstream-fix.toml"), ("false", "dispatch.toml", "fix.toml")] {
-        for kind in KINDS {
-            let allow = match kind {
-                "triage" | "research" => "comment.toml",
-                "session" => "session.toml",
-                _ => allow,
-            };
-            assert_eq!(
-                run_step(&step, &[("KIND", kind), ("MIDSTREAM", midstream)]),
-                Ok(format!("allow=.github/agentic-job/{allow}\nfix-allow=.github/agentic-job/{fix}\n")),
-                "{kind} {midstream}"
-            );
-        }
-    }
-    for midstream in ["", "True", "yes"] {
-        assert!(run_step(&step, &[("KIND", "implement"), ("MIDSTREAM", midstream)]).is_err(), "{midstream:?}");
+    for kind in KINDS {
+        let allow = match kind {
+            "triage" | "research" => "comment.toml",
+            "session" => "session.toml",
+            _ => "dispatch.toml",
+        };
+        assert_eq!(
+            run_step(&step, &[("KIND", kind), ("REPO", "cgwalters-forge/bootc")]),
+            Ok(format!("allow=.github/agentic-job/{allow}\nfix-allow=.github/agentic-job/fix.toml\n")),
+            "{kind}: upstream target metadata cannot select archived bounds"
+        );
     }
 }
 
@@ -3432,12 +3408,14 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
     let dispatch_repo = json_file("../poll/agent-board.json")["dispatchRepo"].as_str().expect("dispatchRepo").to_owned();
     let owner = format!("{}/", dispatch_repo.split('/').next().unwrap_or_default());
     let dir = here().join("../workflows");
+    let archived_dir = here().join("../disabled-workflows");
     let mut seen = 0;
     let mut upstream_tailscale_exceptions = 0;
     let mut legacy_wrapper_callers = 0;
     let mut upstream_lint_exception = 0;
-    for entry in std::fs::read_dir(&dir).expect("listing the workflows") {
-        let path = entry.expect("a workflow").path();
+    for path in [&dir, &archived_dir].into_iter().flat_map(|dir| {
+        std::fs::read_dir(dir).expect("listing workflows").map(|entry| entry.expect("a workflow").path())
+    }) {
         let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         if !file.ends_with(".yml") {
             continue;
@@ -3510,6 +3488,17 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
     assert_eq!(upstream_tailscale_exceptions, 3, "only the configured upstream Tailscale helpers remain on main");
     assert_eq!(upstream_lint_exception, 1, "only the CI helper remains on its configured upstream main ref");
     assert_eq!(legacy_wrapper_callers, 3, "only the existing session, soak and supervisor callers retain the upstream wrapper");
+}
+
+#[test]
+fn only_bringup_workflows_remain_registered() {
+    let mut workflows: Vec<_> = std::fs::read_dir(here().join("../workflows"))
+        .expect("listing active workflows")
+        .map(|entry| entry.expect("workflow").file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".yml"))
+        .collect();
+    workflows.sort();
+    assert_eq!(workflows, ["ci.yml", "dispatch.yml", "poll-apply.yml", "poll.yml", "review.yml"]);
 }
 
 // Both deployment wrappers are immutable and advance together with review.

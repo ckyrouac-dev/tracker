@@ -5,7 +5,7 @@
 set positional-arguments
 
 # Repository and workflow checks run by CI.
-test: test-runner-profiles test-agent-board-install test-config test-supervisor-config test-pass-config test-supervisor-workflow test-poll-bounds test-poll-next test-pass-state test-maintain-shadow test-review-caller test-review-gate test-forge-sync test-review-corpus test-review-refresh test-architecture-review test-retro test-needs-you-fit agent-board-pin
+test: test-runner-profiles test-agent-board-install test-config test-pass-config test-poll-bounds test-poll-next test-pass-state test-review-caller test-review-gate
 
 # Execute the workflow's actual resolver, without credentials or forge traffic.
 test-runner-profiles:
@@ -19,11 +19,11 @@ test-runner-profiles:
     const mapPath = '.github/agentic-job/runner-profiles.json';
     const example = JSON.parse(fs.readFileSync(mapPath));
     assert.ok(Object.values(example).every(p => p.enabled === false));
-    const name = Object.keys(example)[0], target = change => JSON.stringify({ full_name: 'cgwalters-forge/bootc', owner: { login: 'cgwalters-forge' }, fork: true, topics: ['ci', 'bot-midstream'], ...change });
+    const name = Object.keys(example)[0];
     const temp = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'runner-profile-'));
-    const env = { RUNNER_PROFILE: name, KIND: 'implement', REPO: 'cgwalters-forge/bootc',
+    const env = { RUNNER_PROFILE: name, KIND: 'implement', REPO: 'ckyrouac/agentic-sandbox',
       POOL: '', EFFORT: '', CONFIG: 'hosted', DETECT_MODEL: 'deployment-model',
-      CALLER_REF: 'refs/heads/main', DEFAULT_BRANCH: 'main', TARGET: target({}) };
+      CALLER_REF: 'refs/heads/main', DEFAULT_BRANCH: 'main' };
     const run = (map, extra = {}) => {
       if (map === undefined) fs.rmSync(`${temp}/${mapPath}`, { force: true });
       else fs.writeFileSync(`${temp}/${mapPath}`, typeof map === 'string' ? map : JSON.stringify(map));
@@ -39,7 +39,6 @@ test-runner-profiles:
     enabled[name].enabled = true;
     try {
       fs.mkdirSync(`${temp}/.github/agentic-job`, { recursive: true });
-      fs.copyFileSync('.github/agentic-job/midstream.toml', `${temp}/.github/agentic-job/midstream.toml`);
       for (const map of [undefined, '{', { hosted: {} }]) assert.equal(run(map, { RUNNER_PROFILE: 'hosted' }).status, 0);
       refuse('{', {}, 'JSONDecodeError');
       refuse(undefined, {}, 'FileNotFoundError');
@@ -47,7 +46,7 @@ test-runner-profiles:
       refuse(example, {}, 'disabled');
       refuse(enabled, {}, 'unimplemented');
       for (const kind of ['fix', 'review', 'research', 'triage']) refuse(enabled, { KIND: kind }, 'requires implement');
-      for (const [repo, change] of [['cgwalters-forge/tracker', { full_name: 'cgwalters-forge/tracker', fork: false }], ['cgwalters-forge/bootc', { topics: ['bot-fork'] }], ['bootc-dev/bootc', { full_name: 'bootc-dev/bootc', owner: { login: 'bootc-dev' } }], ['cgwalters-forge/bootc', { full_name: 'cgwalters-forge/ostree-x' }]]) refuse(enabled, { REPO: repo, TARGET: target(change) }, 'outside midstream');
+      assert.doesNotMatch(gate, /gh api|midstream\.toml/);
       for (const [key, value, reason] of [['POOL', 'claude', 'pool/effort'], ['EFFORT', 'heavy', 'pool/effort'],
         ['CONFIG', 'acp-experiment', 'hosted config'], ['DETECT_MODEL', '', 'detection configuration'],
         ['DETECT_MODEL', '  ', 'detection configuration'], ['CALLER_REF', 'refs/heads/other', 'default branch']]) refuse(enabled, { [key]: value }, reason);
@@ -90,7 +89,7 @@ test-retro:
     const assert = require('node:assert/strict');
     const fs = require('node:fs');
     const { spawnSync } = require('node:child_process');
-    const workflow = fs.readFileSync('.github/workflows/retro.yml', 'utf8');
+    const workflow = fs.readFileSync('.github/disabled-workflows/retro.yml', 'utf8');
     const brief = fs.readFileSync('.github/agentic-job/retro.md', 'utf8');
     assert.match(workflow, /cron: '23 8 \* \* \*'/);
     assert.match(workflow, /  workflow_dispatch:\n\npermissions: \{\}/);
@@ -191,7 +190,7 @@ test-review-refresh:
     const os = require('node:os');
     const path = require('node:path');
     const { spawnSync } = require('node:child_process');
-    const workflow = fs.readFileSync('.github/workflows/monthly-review-refresh.yml', 'utf8');
+    const workflow = fs.readFileSync('.github/disabled-workflows/monthly-review-refresh.yml', 'utf8');
     assert.match(workflow, /cron: '0 8 1 \* \*'/);
     assert.match(workflow, /  workflow_dispatch:\n\npermissions: \{\}/, 'manual entry has no task override');
     assert.equal((workflow.match(/TASK: >-/g) || []).length, 1, 'both entries share one trusted task');
@@ -369,7 +368,7 @@ test-review-corpus:
     const assert = require('node:assert/strict');
     const fs = require('node:fs');
     const { execFileSync, spawnSync } = require('node:child_process');
-    const workflow = fs.readFileSync('.github/workflows/review-corpus.yml', 'utf8');
+    const workflow = fs.readFileSync('.github/disabled-workflows/review-corpus.yml', 'utf8');
     const docs = fs.readFileSync('docs/review-corpus.md', 'utf8');
     const pack = /- name: Pack\n([\s\S]*?)(?=      - uses:)/.exec(workflow)[1];
     assert.match(pack, /COLLECTED: \$\{\{ steps\.collect\.outcome \}\}/);
@@ -1211,8 +1210,8 @@ test-review-wrapper actions:
     node --test .github/workflows/cgwalters-agentic-job.test.mjs
     cargo test --locked --manifest-path lint/Cargo.toml --target-dir "$target" --test review_wrapper
 
-# poll must flag both fix bounds files dispatch selects per target, the same as
-# pass.json's fixBounds: its config copy in RUNNER_TEMP cannot resolve those.
+# poll must flag the bring-up fix bounds, the same as pass.json's fixBounds:
+# its config copy in RUNNER_TEMP cannot resolve that path.
 test-poll-bounds:
     #!/usr/bin/env node
     const assert = require('node:assert/strict'), { readFileSync } = require('node:fs');
@@ -1221,9 +1220,9 @@ test-poll-bounds:
     assert.doesNotMatch(poll, /^  schedule:/m, 'scheduled polling is disabled during bring-up');
     const command = /"\$AGENT_BOARD" pass .*\\\n(?: {12}.*\\\n)* {12}.*\n/.exec(poll)?.[0];
     assert.ok(command, 'the agent-board pass command');
-    assert.deepEqual(fixBounds, ['agentic-job/fix.toml', 'agentic-job/midstream-fix.toml'], 'pass.json fixBounds');
+    assert.deepEqual(fixBounds, ['agentic-job/fix.toml'], 'pass.json fixBounds');
     assert.deepEqual([...command.matchAll(/--fix-bounds (\S+)/g)].map(m => m[1]), fixBounds.map(f => `.github/${f}`));
-    console.log('ok poll passes both fix bounds files to agent-board pass');
+    console.log('ok poll passes bring-up fix bounds to agent-board pass');
 
 # poll's `next` step with a stub agent-board that prints its arguments: wakes
 # only under their variables' gates, and every flag in the pinned CLI's help
@@ -1404,7 +1403,7 @@ test-supervisor-workflow:
     const assert = require('node:assert/strict');
     const fs = require('node:fs');
     const vm = require('node:vm');
-    const workflow = fs.readFileSync('.github/workflows/supervisor.yml', 'utf8');
+    const workflow = fs.readFileSync('.github/disabled-workflows/supervisor.yml', 'utf8');
     const folded = (key, indent) => new RegExp(`^${' '.repeat(indent)}${key}: >-\\n((?:${' '.repeat(indent + 2)}.*\\n)+)`, 'm')
       .exec(workflow)[1].split('\n').map(line => line.trim()).filter(Boolean).join(' ');
     const group = /^\$\{\{ (.*) \}\}$/.exec(folded('group', 2))[1];
@@ -1629,10 +1628,10 @@ check-review-gate:
     echo "failed=${failed[*]}" >> "${GITHUB_OUTPUT:-/dev/null}"
     [[ ${#failed[@]} -eq 0 ]]
 
-# Union of ordinary and midstream implement/fix exceptions; never targets
+# Union of bring-up implement/fix exceptions; never targets
 # without an exception. Keep discovery shared by the live and fixture checks.
 review-gate-repos:
-    @python3 -c 'import sys, tomllib; print(*sorted({r for p in sys.argv[1:] for r in tomllib.load(open(p, "rb")).get("unprotected_files", {}).get("repos", [])}))' .github/agentic-job/dispatch.toml .github/agentic-job/fix.toml .github/agentic-job/midstream.toml .github/agentic-job/midstream-fix.toml
+    @python3 -c 'import sys, tomllib; print(*sorted({r for p in sys.argv[1:] for r in tomllib.load(open(p, "rb")).get("unprotected_files", {}).get("repos", [])}))' .github/agentic-job/dispatch.toml .github/agentic-job/fix.toml .github/disabled-workflows/agentic-job/midstream.toml .github/disabled-workflows/agentic-job/midstream-fix.toml
 
 # Validate the forge manifest before any repository reads.
 forge-sync-manifest manifest:
@@ -1801,7 +1800,7 @@ test-pass-config:
 build-supervisor-agent-board:
     #!/usr/bin/env bash
     set -euo pipefail
-    rev=$(sed -n 's/^  AGENT_BOARD_REV: \([0-9a-f]\{40\}\)$/\1/p' .github/workflows/supervisor.yml)
+    rev=$(sed -n 's/^  AGENT_BOARD_REV: \([0-9a-f]\{40\}\)$/\1/p' .github/disabled-workflows/supervisor.yml)
     [[ $rev =~ ^[0-9a-f]{40}$ ]] || { echo 'expected one supervisor pin' >&2; exit 1; }
     {{ just_executable() }} build-agent-board "$rev"
 
@@ -1837,7 +1836,7 @@ test-maintain-shadow:
     const assert = require('node:assert/strict');
     const { execFileSync, spawnSync } = require('node:child_process');
     const fs = require('node:fs');
-    const workflow = fs.readFileSync('.github/workflows/maintain-shadow.yml', 'utf8');
+    const workflow = fs.readFileSync('.github/disabled-workflows/maintain-shadow.yml', 'utf8');
     assert.doesNotMatch(workflow, /secrets\.|: write|--apply/);
     assert.match(workflow, /^ {6}group: maintain-shadow\n {6}cancel-in-progress: false$/m);
     assert.match(workflow, /^permissions: \{\}$/m);
@@ -1931,7 +1930,7 @@ test-maintain-shadow:
       }
       assert.deepEqual(configs[name] = JSON.parse(got.stdout), JSON.parse(JSON.stringify(expected)), name);
     }
-    assert.deepEqual([typeof configs.today.assignHolds, typeof configs.today.openPrCap, configs.holds.assignHolds], ['boolean', 'number', false]);
+    assert.deepEqual([typeof configs.today.assignHolds, typeof configs.today.openPrCap, configs.holds.assignHolds], ['undefined', 'number', false]);
     assert.ok(!('assignHolds' in configs.noPr) && !('openPrCap' in configs.noPr) && !('maintainers' in configs.handedOver));
     assert.deepEqual(configs.scoped.reviewDispatchRepositories, [follow.toUpperCase()]);
     assert.deepEqual(configs.scoped.draftReviewRepositories, [follow]);

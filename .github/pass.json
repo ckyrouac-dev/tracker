@@ -4,7 +4,7 @@
   "dispatchRepo": "ckyrouac/tracker",
   "dispatchWorkflow": "dispatch.yml",
   "trackingRepo": "ckyrouac/tracker",
-  "fixBounds": ["agentic-job/fix.toml", "agentic-job/midstream-fix.toml"],
+  "fixBounds": ["agentic-job/fix.toml"],
   "follow": ["ckyrouac/agentic-sandbox"],
   "workRepositories": ["ckyrouac/agentic-sandbox"],
   "board": {"owner": "ckyrouac", "project": 1},
