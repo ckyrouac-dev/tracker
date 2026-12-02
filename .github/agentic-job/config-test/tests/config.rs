@@ -1839,19 +1839,33 @@ fn deployment_work_target_is_shared_by_primary_dispatch_and_fix_bounds() {
 }
 
 #[test]
-fn general_bounds_keep_the_byte_limit_and_a_high_file_ceiling() {
+fn active_bounds_keep_the_byte_limit_and_a_conservative_file_ceiling() {
     for file in [
         "dispatch.toml",
         "fix.toml",
-        "midstream.toml",
-        "midstream-fix.toml",
         "recovery.toml",
         "session.toml",
-        "implement-secondary.toml",
         "comment.toml",
     ] {
         let bounds = toml_file(file);
-        assert_eq!(bounds["max_patch_files"].as_integer(), Some(10_000), "{file}");
+        assert_eq!(bounds["max_patch_files"].as_integer(), Some(200), "{file}");
+        assert_eq!(
+            bounds["max_patch_bytes"].as_integer(),
+            Some(1_048_576),
+            "{file}"
+        );
+    }
+    for file in [
+        "midstream.toml",
+        "midstream-fix.toml",
+        "implement-secondary.toml",
+    ] {
+        let bounds = toml_file(file);
+        assert_eq!(
+            bounds["max_patch_files"].as_integer(),
+            Some(10_000),
+            "{file}"
+        );
         assert_eq!(
             bounds["max_patch_bytes"].as_integer(),
             Some(1_048_576),

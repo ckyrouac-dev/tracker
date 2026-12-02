@@ -4,7 +4,7 @@ repos = ["ckyrouac/agentic-sandbox"]
 bases = ["main"]
 max_outputs = 3
 max_patch_bytes = 1048576
-max_patch_files = 10000
+max_patch_files = 200
 protected = [".github/agentic-job/runner-profiles.json"]
 
 [github.outputs]

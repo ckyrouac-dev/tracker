@@ -3469,8 +3469,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
+          # Archived workflow definitions are inert: GitHub registers workflows only directly under .github/workflows.
           added=$(git diff --no-renames --diff-filter=A --name-only "$BASE" HEAD |
-            grep -vE '^workflow/soak\.cjs$|^\.github/workflows/[^/]+\.ya?ml$|\.(json|toml|md)$|^(LICENSE(-[A-Z]+)?|COPYING)$|^\.github/agentic-job/config-test/(tests/config\.rs|Cargo\.lock)$' || true)
+            grep -vE '^workflow/soak\.cjs$|^\.github/workflows/[^/]+\.ya?ml$|^\.github/disabled-workflows/.*\.(ya?ml|md)$|\.(json|toml|md)$|^(LICENSE(-[A-Z]+)?|COPYING)$|^\.github/agentic-job/config-test/(tests/config\.rs|Cargo\.lock)$' || true)
           if [ -n "$added" ]; then
             awk '{ print "::error::adds a script file: " $0 }' <<< "$added"
             exit 1
