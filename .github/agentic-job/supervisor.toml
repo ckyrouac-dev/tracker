@@ -23,10 +23,10 @@ packages = ["python3-venv", "nftables", "just"]
 # The operators and origins are hosted.toml's, read only by a session
 # dispatch (supervisor.yml's `session` input).
 [session]
-operators = ["cgwalters@gmail.com"]
-origins = ["https://cgwalters-forge.github.io"]
+operators = []
+origins = []
 watch-item = true
 
 [commit]
-author = "cgwalters-bot <17814078+cgwalters-bot@users.noreply.github.com>"
+author = "ckyrouac-bot <357566840+ckyrouac-bot@users.noreply.github.com>"
 trailers = ["Assisted-by: https://github.com/cgwalters/cgwalters#llms"]

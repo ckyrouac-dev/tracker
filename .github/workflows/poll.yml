@@ -10,11 +10,13 @@ run-name: ${{ inputs.apply && 'pass handoff' || 'pass' }}
 # apply runs no pass here but forwards to poll-apply.yml: an applying pass
 # outside the chain would share its one-slot queue and could replace a
 # waiting successor without starting another.
+# Scheduled runs are intentionally disabled during deployment bring-up.
+# Only manual previews run by default; PASS_APPLY must be explicitly enabled
+# before an applying pass can run.
 # The clock is the `next` job: each applying pass starts the next one
 # PASS_INTERVAL_MINUTES after its own start, and `next-fallback` stands in
 # when `next` fails or GitHub never creates it, or when GitHub cancels a
-# started pass for its timeout or a lost runner. There is no schedule: GitHub
-# dropped most scheduled runs, and a waiting scheduled run counts as a newer
+# started pass for its timeout or a lost runner. A waiting run counts as a newer
 # chain owner. A lost chain can restart from the supervisor, the scheduled pin
 # workflow or a manual dispatch. Its public cursor state comes from a validated
 # applying predecessor; bootstrap runs discover one.
@@ -43,7 +45,7 @@ on:
         type: string
         default: ''
     secrets:
-      CGWALTERS_BOT_PAT:
+      CKYROUAC_BOT_PAT:
         required: true
       PASS_CACHE_KEY:
         required: false
@@ -103,7 +105,8 @@ jobs:
   pass:
     if: >-
       ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (inputs.chain || !inputs.apply) }}
+      (inputs.chain || !inputs.apply) &&
+      (!inputs.apply || vars.PASS_APPLY == 'enabled') }}
     # One pass at a time; one that is due while another runs waits for it,
     # and a group keeps only the newest waiting run. The group is the job's,
     # not the workflow's, so `next` waiting out its interval holds nothing.
@@ -155,7 +158,7 @@ jobs:
         id: tailnet
         continue-on-error: true
         timeout-minutes: 3
-        uses: cgwalters-forge/actions/tailscale@main
+        uses: ckyrouac/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
         with:
           hostname: pass-${{ github.run_id }}-${{ github.run_attempt }}
       # The broker's address stays in the variable the agent job, the
@@ -470,7 +473,7 @@ jobs:
           CACHE_HIT: ${{ steps.responses.outcome == 'success' && steps.responses.outputs.cache-hit == 'true' }}
           RESPONSE_CACHE_KEY: ${{ steps.cache-check.outputs.key }}
           PASS_CACHE_KEY: ${{ steps.responses.outputs.cache-hit == 'true' && secrets.PASS_CACHE_KEY || '' }}
-          PASS_RESPONSE_CACHE_PAT: ${{ steps.responses.outputs.cache-hit == 'true' && secrets.PASS_CACHE_KEY == '' && secrets.CGWALTERS_BOT_PAT || '' }}
+          PASS_RESPONSE_CACHE_PAT: ${{ steps.responses.outputs.cache-hit == 'true' && secrets.PASS_CACHE_KEY == '' && secrets.CKYROUAC_BOT_PAT || '' }}
         run: just pass-state restore-cache
       - name: One pass
         id: pass
@@ -478,7 +481,7 @@ jobs:
         env:
           # The bot's token: it reads the organization's board and the
           # private usage issue, and makes the pass's writes.
-          GH_TOKEN: ${{ secrets.CGWALTERS_BOT_PAT }}
+          GH_TOKEN: ${{ secrets.CKYROUAC_BOT_PAT }}
           DISPATCH_TOKEN: ${{ github.token }}
           AGENT_BOARD: ${{ runner.temp }}/agent-board/bin/agent-board
           APPLY: ${{ inputs.apply && '--apply' || '' }}
@@ -494,7 +497,6 @@ jobs:
           "$AGENT_BOARD" pass --config "$RUNNER_TEMP/pass.json" ${APPLY:+"$APPLY"} \
             "${cache[@]}" \
             --fix-bounds .github/agentic-job/fix.toml \
-            --fix-bounds .github/agentic-job/midstream-fix.toml \
             --max-dispatch 20 --max-writes 60 --max-status-changes 50 2>&1 | tee "$RUNNER_TEMP/pass.log"
       # Threat: raw state and responses can include private comments and records.
       # The artifact is readable outside this job; filter before publishing.
@@ -507,7 +509,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PASS_CACHE_KEY: ${{ env.PASS_RESPONSE_CACHE_ENABLED == 'true' && secrets.PASS_CACHE_KEY || '' }}
-          PASS_RESPONSE_CACHE_PAT: ${{ env.PASS_RESPONSE_CACHE_ENABLED == 'true' && secrets.PASS_CACHE_KEY == '' && secrets.CGWALTERS_BOT_PAT || '' }}
+          PASS_RESPONSE_CACHE_PAT: ${{ env.PASS_RESPONSE_CACHE_ENABLED == 'true' && secrets.PASS_CACHE_KEY == '' && secrets.CKYROUAC_BOT_PAT || '' }}
         run: just pass-state export
       - name: Upload pass state
         id: publish-state
@@ -544,13 +546,13 @@ jobs:
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
         with:
           domain: ${{ vars.POLL_READ_STS_DOMAIN }}
-          scope: cgwalters-forge
+          scope: ckyrouac
           identity: tracker-poll-reads
       - name: Start the agent-board pin bump
         if: ${{ !cancelled() && vars.AGENT_BOARD_PIN == 'enabled' && (vars.POLL_READ_STS_DOMAIN == '' || inputs.chain || steps.poll-read-token.outcome == 'success') }}
         timeout-minutes: 2
         env:
-          GH_TOKEN: ${{ vars.POLL_READ_STS_DOMAIN == '' && secrets.CGWALTERS_BOT_PAT || (inputs.chain && github.token || steps.poll-read-token.outputs.token) }}
+          GH_TOKEN: ${{ vars.POLL_READ_STS_DOMAIN == '' && secrets.CKYROUAC_BOT_PAT || (inputs.chain && github.token || steps.poll-read-token.outputs.token) }}
           DISPATCH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         shell: bash

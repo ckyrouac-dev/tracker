@@ -1,64 +1,37 @@
 {
   "source": "https://github.com/cgwalters-forge/agent-board",
   "branch": "main",
-  "operator": "cgwalters",
+  "operator": "ckyrouac",
   "operatorAnswers": true,
   "notifications": { "reasons": ["assign", "author", "comment", "mention", "review_requested"] },
-  "bot": "cgwalters-bot",
+  "bot": "ckyrouac-bot",
   "mergeAuthors": ["dependabot[bot]"],
-  "dispatchRepo": "cgwalters-forge/tracker",
+  "dispatchRepo": "ckyrouac/tracker",
   "dispatchWorkflow": "dispatch.yml",
   "reviewWorkflow": "review.yml",
-  "decisions": { "repository": "cgwalters-forge/operator", "issue": 1 },
-  "brokerOutage": { "repository": "cgwalters-forge/tracker", "author": "cgwalters-bot", "leadSeconds": 1800 },
-  "follow": [
-    "cgwalters-forge/agentic-job",
-    "cgwalters-forge/agent-board",
-    "cgwalters-forge/tracker",
-    "cgwalters-forge/actions",
-    "cgwalters-forge/review",
-    "cgwalters-forge/agenthome",
-    "cgwalters-forge/forge-infra",
-    "cgwalters-forge/cgwalters-forge.github.io",
-    "cgwalters-forge/atomic-linux-sandbox"
-  ],
-  "fixPools": ["claude", "openai"],
-  "toilFixPool": "openai",
+  "brokerOutage": { "repository": "ckyrouac/tracker", "author": "ckyrouac-bot", "leadSeconds": 1800 },
+  "follow": ["ckyrouac/agentic-sandbox"],
+  "fixPools": ["claude"],
+  "toilFixPool": "claude",
   "rebaseRounds": 2,
   "mergeQueue": { "tries": 3 },
-  "pace": { "repository": "cgwalters-forge/bot-ops", "issue": 1, "bot": "cgwalters-bot", "marginPercent": 5, "overrides": [{"pool": "openai", "mode": "speed", "factor": 5, "until": "2026-11-25T12:00:00Z", "reason": "operator: openai burst before a banked reset"}] },
   "review": {
-    "targets": ["ostreedev/*", "bootc-dev/*", "containers/*", "coreos/*"],
-    "checkbox": "Send the newest draft as cgwalters-bot"
+    "targets": [],
+    "checkbox": "Send the newest draft as ckyrouac-bot"
   },
   "epics": {
-    "repository": "cgwalters-forge/tracker"
+    "repository": "ckyrouac/tracker"
   },
   "schedule": {
-    "owner": "cgwalters-forge",
+    "owner": "ckyrouac",
     "project": 1,
-    "wip": 40,
-    "batch": 2,
-    "triage": 4,
-    "triagePool": "openai",
-    "fill": 20,
-    "operatorRetryPools": ["tier-1"],
+    "wip": 1,
+    "batch": 1,
+    "triage": 0,
+    "triagePool": "claude",
+    "fill": 1,
+    "operatorRetryPools": ["claude"],
     "priorityField": "Priority",
-    "repositories": [
-      "cgwalters-forge/tracker",
-      "cgwalters-forge/agentic-job",
-      "cgwalters-forge/agent-board",
-      "cgwalters-forge/review",
-      "cgwalters-forge/actions",
-      "cgwalters-forge/agenthome",
-      "cgwalters-forge/misctool",
-      "cgwalters-forge/composefs-rs",
-      "cgwalters-forge/bootc",
-      "cgwalters-forge/bcvk",
-      "cgwalters-forge/rpm-ostree",
-      "cgwalters-forge/anaconda",
-      "cgwalters-forge/ostree",
-      "cgwalters-forge/atomic-linux-sandbox"
-    ]
+    "repositories": ["ckyrouac/agentic-sandbox"]
   }
 }

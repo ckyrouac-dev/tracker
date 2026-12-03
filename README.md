@@ -1,5 +1,8 @@
 # tracker
 
+> This is ckyrouac's deployment fork. The pass is preview-only during bring-up;
+> its schedule and the review event triggers remain disabled.
+
 > This text is LLM generated.
 
 Work items and questions for [cgwalters-bot](https://github.com/cgwalters-bot)'s

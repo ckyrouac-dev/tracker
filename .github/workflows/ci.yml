@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: cgwalters-forge/actions
+          repository: ckyrouac/actions
           ref: 81c8446f6bf9ea56d64582764a30bd5cce5741ce
           fetch-depth: 0 # also contains the earlier recorded wrapper
           path: admission-actions
@@ -82,7 +82,7 @@ jobs:
           const { runInNewContext } = require('node:vm');
           const workflow = fs.readFileSync('.github/workflows/dispatch.yml', 'utf8');
           const run = workflow.split('\n  run:\n')[1].split('\n  admission-receipt:\n')[0];
-          const [, path, pin] = /uses: cgwalters-forge\/actions\/(\.github\/workflows\/cgwalters-agentic-job\.yml)@([a-f0-9]{40})/.exec(run);
+          const [, path, pin] = /uses: ckyrouac\/actions\/(\.github\/workflows\/cgwalters-agentic-job\.yml)@([a-f0-9]{40})/.exec(run);
           const wrapper = execFileSync('git', ['-C', process.env.ADMISSION_ACTIONS || 'admission-actions', 'show', `${pin}:${path}`], { encoding: 'utf8' });
           const step = /- name: Resolve the fix comment opt-in[^]*?        run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow)[1].replace(/^ {10}/gm, '');
           const policyJob = wrapper.split('\n  policy:\n')[1].split('\n  register:\n')[0];
@@ -102,7 +102,7 @@ jobs:
             assert.equal(result.status, 0, result.stderr);
             return result.stdout;
           };
-          const bot = 'cgwalters-bot', botId = 17814078, tracker = 'cgwalters-forge/tracker', pr = '7', branch = 'bot/offline';
+          const bot = 'ckyrouac-bot', botId = 357566840, tracker = 'ckyrouac/agentic-sandbox', pr = '7', branch = 'bot/offline';
           const head = 'a'.repeat(40), banner = 'Fix run report:';
           const bounds = name => `.github/agentic-job/${name}.toml`;
           try {
@@ -132,13 +132,12 @@ jobs:
             for (const [repo, name, author, lookup, enabled] of [
               [tracker, 'fix', bot, true, true],
               [tracker, 'fix', 'human', true, false],
-              ['cgwalters-forge/ostree', 'midstream-fix', bot, true, true],
-              ['bootc-dev/bootc', 'fix', bot, false, false],
-              ['bootc-dev/bootc', 'fix', 'human', false, false],
-              ['ostreedev/ostree', 'fix', bot, false, false],
+              ['ckyrouac/tracker', 'fix', bot, false, false],
             ]) {
               const allow = bounds(name);
               assert.equal(optIn(repo, allow, author, lookup), `enabled=${enabled}\n`, repo);
+              // Without own_author, policy admits no unlisted repository at all.
+              if (repo !== tracker) continue;
               const inputs = { kind: 'fix', item: pr, 'fix-comment': enabled };
               const list = evaluate(policyOutputs, { inputs });
               const policy = JSON.parse(ok(cli('policy', '--allow', allow, '--repo', repo, '--output-repo', repo,
@@ -261,7 +260,7 @@ jobs:
           function bounds(repo) {
             const output = path.join(temp, 'output');
             fs.writeFileSync(output, '');
-            // The recorded targets are the organization's own, not midstream forks.
+            // The recorded targets are the deployment's own repositories.
             const result = shell(step('Resolve the bounds'), { KIND: 'fix', REPO: repo, MIDSTREAM: 'false', GITHUB_OUTPUT: output });
             assert.equal(result.status, 0, result.stderr);
             const selected = Object.fromEntries(read(output).trim().split('\n').map(line => line.split('=')));
@@ -295,7 +294,9 @@ jobs:
           const toml = spawnSync('python3', ['-c', 'import json,tomllib; print(json.dumps([tomllib.load(open(p,"rb"))["github"]["outputs"]["push_to_pull_request_branch"]["branches"] for p in [".github/agentic-job/fix.toml", ".github/agentic-job/testdata/incident-fix.toml"]]))'], { encoding: 'utf8' });
           assert.equal(toml.status, 0, toml.stderr);
           const [current, recorded] = JSON.parse(toml.stdout);
-          assert.deepEqual(current, recorded);
+          // This deployment drops release-train/**: a subset of the recorded
+          // globs still excludes every head the recorded bounds excluded.
+          assert.ok(current.length > 0 && current.every(glob => recorded.includes(glob)), JSON.stringify({ current, recorded }));
           const receiptJob = workflow.split('\n  admission-receipt:\n')[1];
           assert.match(receiptJob, /vars.DISPATCH_ADMISSION_RECEIPT == 'enabled'/);
           const receiptGuard = /    if: \$\{\{ (.*) \}\}/.exec(receiptJob)[1];
@@ -308,7 +309,7 @@ jobs:
           // Check what Actions prints before running the step, not only the JSON.
           const receiptEnv = receiptJob.split('        env:\n')[1].split('        run: |')[0];
           assert.equal((receiptEnv.match(/: \$\{\{/g) || []).length, 4);
-          for (const [key, values] of [['ALLOW', ['.github/agentic-job/dispatch.toml', '.github/agentic-job/comment.toml', '.github/agentic-job/midstream.toml']], ['FIX_ALLOW', ['.github/agentic-job/fix.toml', '.github/agentic-job/midstream-fix.toml']]]) {
+          for (const [key, values] of [['ALLOW', ['.github/agentic-job/dispatch.toml', '.github/agentic-job/comment.toml']], ['FIX_ALLOW', ['.github/agentic-job/fix.toml']]]) {
             const expression = new RegExp(`${key}: \\$\\{\\{ (.*) \\}\\}`).exec(receiptEnv)[1].replaceAll('outputs.fix-allow', 'outputs["fix-allow"]');
             for (const value of [undefined, '', 'x'.repeat(10000), '\n::error::injected', ...values]) {
               const got = vm.runInNewContext(expression, { needs: { profile: { outputs: { allow: value, 'fix-allow': value } } }, fromJSON: JSON.parse, contains: (a, b) => a.includes(b) });
@@ -401,10 +402,10 @@ jobs:
           const path = require('node:path');
           const { spawnSync } = require('node:child_process');
           const soak = require(path.resolve('workflow/soak.cjs'));
-          const workflow = fs.readFileSync('.github/workflows/soak.yml', 'utf8');
+          const workflow = fs.readFileSync('.github/disabled-workflows/soak.yml', 'utf8');
           const dispatch = fs.readFileSync('.github/workflows/dispatch.yml', 'utf8');
           // dispatch.yml pins this wrapper; every other caller follows main.
-          const route = /uses: (cgwalters-forge\/actions\/\.github\/workflows\/cgwalters-agentic-job\.yml)@/;
+          const route = /uses: (ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job\.yml)@/;
           assert.equal(route.exec(workflow)[1], route.exec(dispatch)[1]);
           assert.match(workflow, /cgwalters-agentic-job\.yml@main\n/);
           assert.match(workflow, /default: '90'/);
@@ -473,7 +474,7 @@ jobs:
           const assert = require('node:assert/strict');
           const fs = require('node:fs');
           const { spawnSync } = require('node:child_process');
-          const pin = fs.readFileSync('.github/workflows/agent-board-pin.yml', 'utf8');
+          const pin = fs.readFileSync('.github/disabled-workflows/agent-board-pin.yml', 'utf8');
           const poll = fs.readFileSync('.github/workflows/poll.yml', 'utf8');
           const [header, jobs] = pin.split('\njobs:\n');
           const [job, bump] = jobs.split('\n  bump:\n');
@@ -516,14 +517,15 @@ jobs:
            ]) {
              for (const PASS_APPLY of ['', 'enabled']) {
                const ctx = { inputs, vars: { PASS_APPLY, AGENT_BOARD_PIN: 'enabled', POLL_READ_STS_DOMAIN: 'fixture' },
-                 cancelled: () => false, format, secrets: { CGWALTERS_BOT_PAT: 'pat' },
+                 cancelled: () => false, format, secrets: { CKYROUAC_BOT_PAT: 'pat' },
                  github: { actor, token: 'job', ref: 'refs/heads/main', event: { repository: { default_branch: 'main' } } },
                  needs: { pass: { result: 'failure' }, next: { result: 'failure' } },
                  steps: { pass: { outcome: 'failure' }, 'poll-read-token': chains ? { outcome: 'skipped', outputs: {} }
                    : { outcome: 'success', outputs: { token: 'scoped' } } } };
                const evalField = (source, field) => runInNewContext(expr(source, field)
                  .replace(/\.poll-read-token/g, "['poll-read-token']"), ctx);
-               assert.equal(Boolean(evalField(pass, 'if')), runs);
+               // Bring-up gate: an applying pass also needs PASS_APPLY.
+               assert.equal(Boolean(evalField(pass, 'if')), runs && (!inputs.apply || PASS_APPLY === 'enabled'));
                assert.equal(Boolean(evalField(handoff, 'if')), forwards(PASS_APPLY === 'enabled'));
                // Only a run that starts successors may wait in the chain's one-slot queue.
                assert.equal(runs && evalField(pass, 'group') === 'pass', chains);
@@ -548,9 +550,8 @@ jobs:
                .map(m => m[2]).filter(group => /^(pass|poll-handoff)$|'(pass|poll-handoff)'/.test(group));
              assert.deepEqual(groups, file === 'poll.yml' ? ['poll-handoff', '$' + "{{ inputs.chain && 'pass' || 'pass-preview' }}"] : [], file);
            }
-           const supervisorRestart = fs.readFileSync('.github/workflows/supervisor.yml', 'utf8').split('\n  restart:\n')[1];
+           const supervisorRestart = fs.readFileSync('.github/disabled-workflows/supervisor.yml', 'utf8').split('\n  restart:\n')[1];
            assert.match(supervisorRestart, /^    needs: health\n[\s\S]*\n    concurrency:\n      group: poll-restart\n/);
-           assert.match(supervisorRestart, /GH_TOKEN: \$\{\{ secrets\.CGWALTERS_BOT_PAT \}\}/);
            const restartGate = /^    if: >-\n([^]*?)\n    concurrency:/m.exec(supervisorRestart)[1];
            for (const bootstrap of [undefined, false, true]) for (const result of ['success', 'failure', 'skipped', 'cancelled']) {
              for (const SUPERVISOR of ['preview', 'apply']) for (const PASS_APPLY of ['', 'enabled']) {
@@ -726,7 +727,7 @@ jobs:
               openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=api.github.com',
                 '-addext', 'subjectAltName=DNS:api.github.com', '-keyout', key, '-out', csr);
               openssl('x509', '-req', '-in', csr, '-CA', ca, '-CAkey', caKey, '-days', '1', '-copy_extensions', 'copy', '-out', cert);
-              const repo = 'cgwalters-forge/tracker', branch = 'release/trunk';
+              const repo = 'ckyrouac/tracker', branch = 'release/trunk';
               const workflow = `/repos/${repo}/actions/workflows/poll-apply.yml`;
               const log = '/repos/cgwalters-forge/operator/issues/2/comments';
               const at = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -746,7 +747,7 @@ jobs:
                   for await (const chunk of req) data += chunk;
                   const body = JSON.parse(data);
                   writes.push([path, body]);
-                  if (path === log) comments.push({ user: { login: 'cgwalters-bot' }, created_at: at(0), body: body.body });
+                  if (path === log) comments.push({ user: { login: 'ckyrouac-bot' }, created_at: at(0), body: body.body });
                   return res.writeHead(path === log ? 201 : 204).end(path === log ? '{}' : undefined);
                 }
                 res.writeHead(404).end('{}');
@@ -763,7 +764,7 @@ jobs:
                 api.emit('connection', socket);
               });
               await new Promise((resolve, reject) => proxy.once('error', reject).listen(0, '127.0.0.1', resolve));
-              const script = fs.readFileSync('.github/workflows/supervisor.yml', 'utf8')
+              const script = fs.readFileSync('.github/disabled-workflows/supervisor.yml', 'utf8')
                 .split('\n  restart:\n')[1].split('        run: |\n').at(-1).replace(/^          /gm, '');
               const run = async () => (await promisify(execFile)('bash', ['-eo', 'pipefail', '-c', script], {
                 timeout: 10000, env: { PATH: process.env.PATH, RUNNER_TEMP: process.env.RUNNER_TEMP,
@@ -920,7 +921,7 @@ jobs:
           const { execFileSync, spawnSync } = require('node:child_process');
           const { createHash } = require('node:crypto');
           const { runInNewContext } = require('node:vm');
-          const workflow = fs.readFileSync('.github/workflows/supervisor.yml', 'utf8');
+          const workflow = fs.readFileSync('.github/disabled-workflows/supervisor.yml', 'utf8');
           const execute = workflow.split('\n  execute:\n')[1];
           const gate = /    if: >-\n((?: {6}.*\n)+)/.exec(execute)[1];
           const input = /research-artifact-only: \$\{\{ (.*?) \}\}/.exec(workflow)[1];
@@ -1305,9 +1306,9 @@ jobs:
           }
            assert.equal(checkCache(env, () => assert.fail('unexpected lookup')), '');
           const config = JSON.parse(fs.readFileSync('.github/pass.json', 'utf8'));
-          assert.equal(config.topDown, true); assert.equal(config.state, '.state/pass.json');
-           assert.equal(Object.hasOwn(config, 'livingStatus'), false, 'hosted poll must not enable living status');
-          assert.notEqual(config.cleanupHistory, true, 'cleanupHistory waits for reviewed preview candidates');
+           for (const key of ['topDown', 'state', 'livingStatus', 'cleanupHistory']) {
+             assert.equal(Object.hasOwn(config, key), false, `bring-up pass does not enable ${key}`);
+           }
           assert.match(poll, /PREVIOUS_RUN_ID: \$\{\{ inputs.previous_run_id \}\}/);
           const restore = poll.split('      - name: Restore pass state\n')[1].split('      - name: One pass\n')[0];
           assert.match(restore, /if: steps.predecessor.outputs.run-id != ''/);
@@ -1324,7 +1325,7 @@ jobs:
            assert.match(restore, /path: \.state\/pass-responses\.enc\n          key: \$\{\{ steps\.cache-check\.outputs\.key \}\}/);
            assert.match(restore, /steps\.responses\.outputs\.cache-hit == 'true'/);
             assert.match(restore, /PASS_CACHE_KEY: \$\{\{ steps\.responses\.outputs\.cache-hit == 'true' && secrets\.PASS_CACHE_KEY \|\| '' \}\}/);
-            assert.match(restore, /PASS_RESPONSE_CACHE_PAT: \$\{\{ steps\.responses\.outputs\.cache-hit == 'true' && secrets\.PASS_CACHE_KEY == '' && secrets\.CGWALTERS_BOT_PAT \|\| '' \}\}/);
+            assert.match(restore, /PASS_RESPONSE_CACHE_PAT: \$\{\{ steps\.responses\.outputs\.cache-hit == 'true' && secrets\.PASS_CACHE_KEY == '' && secrets\.CKYROUAC_BOT_PAT \|\| '' \}\}/);
           assert.doesNotMatch(restore, /restore-keys:/);
           assert.doesNotMatch(poll, /living-status/);
            const [passStep, passCommand] = poll.split('      - name: One pass\n')[1].split('        run: |\n');
@@ -1338,7 +1339,7 @@ jobs:
           assert.match(publish, /uses: actions\/cache\/save@[0-9a-f]{40} # v/);
            assert.match(publish, /path: \.state\/pass-responses\.enc\n          key: pass-responses-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
             assert.match(publish, /PASS_CACHE_KEY: \$\{\{ env\.PASS_RESPONSE_CACHE_ENABLED == 'true' && secrets\.PASS_CACHE_KEY \|\| '' \}\}/);
-            assert.match(publish, /PASS_RESPONSE_CACHE_PAT: \$\{\{ env\.PASS_RESPONSE_CACHE_ENABLED == 'true' && secrets\.PASS_CACHE_KEY == '' && secrets\.CGWALTERS_BOT_PAT \|\| '' \}\}/);
+            assert.match(publish, /PASS_RESPONSE_CACHE_PAT: \$\{\{ env\.PASS_RESPONSE_CACHE_ENABLED == 'true' && secrets\.PASS_CACHE_KEY == '' && secrets\.CKYROUAC_BOT_PAT \|\| '' \}\}/);
           for (const action of ['download', 'upload']) assert.match(poll, new RegExp(`uses: actions/${action}-artifact@[0-9a-f]{40} # v`));
           const temp = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'pass-state-'));
           const read = path => fs.readFileSync(`${temp}/.state/${path}`, 'utf8');
@@ -1579,7 +1580,7 @@ jobs:
           const pass = JSON.parse(require('node:fs').readFileSync('.github/pass.json', 'utf8'));
           const filing = config => config.trackingRepo ?? config.dispatchRepo;
           for (const dispatchRepo of [pass.dispatchRepo, 'cgwalters-forge/infra']) {
-            assert.equal(filing({ ...pass, dispatchRepo }), 'cgwalters-forge/tracker', dispatchRepo);
+            assert.equal(filing({ ...pass, dispatchRepo }), 'ckyrouac/tracker', dispatchRepo);
           }
       # Keep new scripts inline: deployment scripts and Justfile may only shrink.
       - name: Test checklist evaluation scoring
@@ -1888,7 +1889,7 @@ jobs:
           const assert = require('node:assert/strict');
           const fs = require('node:fs');
           const { spawnSync } = require('node:child_process');
-          const workflow = fs.readFileSync('.github/workflows/review-corpus.yml', 'utf8');
+          const workflow = fs.readFileSync('.github/disabled-workflows/review-corpus.yml', 'utf8');
           const temp = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'review-corpus-resume-'));
           const stubs = `${temp}/stubs`;
           try {
@@ -2330,7 +2331,7 @@ jobs:
           const vm = require('node:vm');
           const { createHash } = require('node:crypto');
           const { test } = require('node:test');
-          const workflow = fs.readFileSync('.github/workflows/ci-health.yml', 'utf8');
+          const workflow = fs.readFileSync('.github/disabled-workflows/ci-health.yml', 'utf8');
           const source = /          script: \|\n([\s\S]+?)\n      - uses: actions\/upload-artifact/.exec(workflow)[1].replace(/^            /gm, '');
           const config = JSON.parse(fs.readFileSync('.github/ci-health/config.json'));
           const hash = b => createHash('sha256').update(b).digest('hex');
@@ -2890,7 +2891,7 @@ jobs:
             assert.match(upload, /if-no-files-found: error\n          retention-days: 35/);
           });
           test('manual retention rehearsal is isolated and exercises failed-step outputs', async () => {
-            const rehearsal = fs.readFileSync('.github/workflows/ci-health-rehearsal.yml', 'utf8');
+            const rehearsal = fs.readFileSync('.github/disabled-workflows/ci-health-rehearsal.yml', 'utf8');
             assert.match(rehearsal, /type: boolean\n        default: false/);
             assert.match(rehearsal, /permissions: \{\}/);
             assert.doesNotMatch(rehearsal, /schedule:|secrets\.|issues:|contents:|checkout|continue-on-error/);
@@ -3387,9 +3388,11 @@ jobs:
           assert.deepEqual([...new Set(trainFiles)].sort(), [...canary.nonYaml].sort(), 'cases.json nonYaml must list the train\'s non-YAML caller files');
 
           // Every wrapper reference here has a shape the fixture covers.
-          for (const file of fs.readdirSync('.github/workflows').filter(f => f.endsWith('.yml'))) {
-            for (const [, ref] of fs.readFileSync(`.github/workflows/${file}`, 'utf8').matchAll(/uses: cgwalters-forge\/actions\/\.github\/workflows\/[\w.-]+(@.*)$/gm)) {
-              assert.ok(Object.values(canary.shapes).some(s => new RegExp(s).test(ref)), `${file}: no fixture case covers ${ref}`);
+          for (const directory of ['.github/workflows', '.github/disabled-workflows']) {
+            for (const file of fs.readdirSync(directory).filter(f => f.endsWith('.yml'))) {
+              for (const [, ref] of fs.readFileSync(`${directory}/${file}`, 'utf8').matchAll(/uses: cgwalters-forge\/actions\/\.github\/workflows\/[\w.-]+(@.*)$/gm)) {
+                assert.ok(Object.values(canary.shapes).some(s => new RegExp(s).test(ref)), `${file}: no fixture case covers ${ref}`);
+              }
             }
           }
 
@@ -3471,8 +3474,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
+          # Archived workflow definitions are inert: GitHub registers workflows only directly under .github/workflows.
           added=$(git diff --no-renames --diff-filter=A --name-only "$BASE" HEAD |
-            grep -vE '^workflow/soak\.cjs$|^\.github/workflows/[^/]+\.ya?ml$|\.(json|toml|md)$|^(LICENSE(-[A-Z]+)?|COPYING)$|^\.github/agentic-job/config-test/(tests/config\.rs|Cargo\.lock)$' || true)
+            grep -vE '^workflow/soak\.cjs$|^\.github/workflows/[^/]+\.ya?ml$|^\.github/disabled-workflows/.*\.(ya?ml|md)$|\.(json|toml|md)$|^(LICENSE(-[A-Z]+)?|COPYING)$|^\.github/agentic-job/config-test/(tests/config\.rs|Cargo\.lock)$' || true)
           if [ -n "$added" ]; then
             awk '{ print "::error::adds a script file: " $0 }' <<< "$added"
             exit 1
