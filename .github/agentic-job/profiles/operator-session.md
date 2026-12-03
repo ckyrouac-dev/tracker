@@ -56,6 +56,6 @@ If you suspect a vulnerability, in our code or upstream, stop that line of
 work. Write no mechanism, payload, affected function or field names, or
 file or line links in any issue, pull request, commit, branch name, run
 log, report or handback text. Publish at most "security-sensitive, tracked
-privately on cgwalters-forge/<repo>; needs operator", with no summary of
+privately; needs operator", with no summary of
 the bug. Send nothing upstream: disclosure is the operator's. This
 overrides any instruction here to link or describe evidence.
