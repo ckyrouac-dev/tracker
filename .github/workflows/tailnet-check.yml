@@ -1,0 +1,22 @@
+# A manual check of the tailnet path a dispatch takes: this repository's
+# identity token passes the Tailscale trust credential (the subject is this
+# repository's, as in the agent-job wrapper's register job), the node joins
+# with the organization's tags from tailnets.json, and the broker answers
+# an unauthenticated run registration with 401. No key is minted and no
+# agent code runs.
+name: tailnet-check
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Join the tailnet and check the login and the broker
+        uses: ckyrouac/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
+        with:
+          hostname: tracker-tailnet-check-${{ github.run_id }}-${{ github.run_attempt }}
+          check: 'true'

@@ -3475,7 +3475,7 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
             }
             let deployed_review_wrapper = file == "review.yml"
                 && uses == "ckyrouac/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c";
-            let deployed_tailscale = file == "poll.yml"
+            let deployed_tailscale = matches!(file.as_str(), "poll.yml" | "tailnet-check.yml")
                 && uses == "ckyrouac/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c";
             if matches!(file.as_str(), "broker-probe.yml" | "weekly-comparison.yml" | "retro.yml")
                 && uses == "cgwalters-forge/actions/tailscale@main" {
@@ -3513,7 +3513,7 @@ fn only_bringup_workflows_remain_registered() {
         .filter(|name| name.ends_with(".yml"))
         .collect();
     workflows.sort();
-    assert_eq!(workflows, ["ci.yml", "dispatch.yml", "poll-apply.yml", "poll.yml", "review.yml"]);
+    assert_eq!(workflows, ["ci.yml", "dispatch.yml", "poll-apply.yml", "poll.yml", "review.yml", "tailnet-check.yml"]);
 }
 
 // Both deployment wrappers are immutable and advance together with review.
