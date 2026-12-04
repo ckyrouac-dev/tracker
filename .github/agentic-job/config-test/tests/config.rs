@@ -3672,7 +3672,6 @@ fn the_pass_preserves_read_budget_for_ready_work() {
 #[test]
 fn the_pass_repairs_questions_within_existing_revisit_bounds() {
     let pass = json_file("../pass.json");
-    assert_eq!(pass["triage"], false, "automatic triage stays disabled during bring-up");
     assert!(pass.get("revisit").is_none(), "no automatic question-repair loop is configured");
 }
 
@@ -3715,13 +3714,15 @@ fn dispatch_pool_claude_reaches_the_triage_wrapper() {
 }
 
 #[test]
-fn bring_up_pool_is_configured_without_enabling_automatic_triage() {
+fn the_claude_pool_triages_and_takes_operator_direction() {
     let pass = json_file("../pass.json");
     let pools = pools();
     assert_eq!(pools.keys().map(String::as_str).collect::<Vec<_>>(), ["claude"]);
     assert_eq!(pass["planPools"], json!(["claude"]));
     assert_eq!(pass["pools"].as_object().unwrap().keys().cloned().collect::<Vec<_>>(), ["claude"]);
-    assert_eq!(pass["triage"], false);
+    // No-plan triage and operator intake both run on the plan pool.
+    assert_eq!(pass["triage"], true);
+    assert_eq!(pass["notifications"], true);
     assert_eq!(json_file("../poll/agent-board.json")["schedule"]["triage"], 0);
 }
 
