@@ -797,8 +797,8 @@ fn promote_caller_settings_and_policy_records() {
     assert_eq!(config["operator"], "ckyrouac");
     assert_eq!(config["bot"], "ckyrouac-bot");
     assert_eq!(config["dispatchRepo"], "ckyrouac-dev/tracker");
-    assert_eq!(config["usage"]["repository"], "ckyrouac-dev/tracker");
-    assert_eq!(config["usage"]["issue"], 2, "usage snapshot target is tracker#2");
+    assert_eq!(config["usage"]["repository"], "ckyrouac-bot/bot-ops");
+    assert_eq!(config["usage"]["issue"], 1, "usage snapshot target is the private bot-ops#1");
     assert_eq!(config["follow"], json!(["ckyrouac-dev/agentic-sandbox"]));
     assert_eq!(config["workRepositories"], json!(["ckyrouac-dev/agentic-sandbox"]));
     assert_eq!(config["board"], json!({"owner": "ckyrouac-dev", "project": 1}));
@@ -3664,7 +3664,7 @@ fn the_pass_follows_and_holds_merging_for_the_work_target() {
 #[test]
 fn the_pass_preserves_read_budget_for_ready_work() {
     let pass = json_file("../pass.json");
-    assert_eq!(pass["usage"], json!({"repository": "ckyrouac-dev/tracker", "issue": 2, "probe": true}));
+    assert_eq!(pass["usage"], json!({"repository": "ckyrouac-bot/bot-ops", "issue": 1, "probe": true}));
     assert_eq!(pass["wip"], 1);
     assert_eq!(pass["openPrCap"], 1);
 }

@@ -14,7 +14,7 @@
   "notifications": true,
   "planPools": ["claude"],
   "pools": {"claude": {"target": 0.95, "burst": 1}},
-  "usage": {"repository": "ckyrouac-dev/tracker", "issue": 2, "probe": true},
+  "usage": {"repository": "ckyrouac-bot/bot-ops", "issue": 1, "probe": true},
   "pr": {
     "noMerge": ["ckyrouac-dev/agentic-sandbox", "ckyrouac-dev/tracker"],
     "fixPools": ["claude"],
