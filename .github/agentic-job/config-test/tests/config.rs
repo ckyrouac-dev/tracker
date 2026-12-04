@@ -796,13 +796,13 @@ fn promote_caller_settings_and_policy_records() {
     assert!(config.get("midstream").is_none(), "bring-up has no upstream promotion policy");
     assert_eq!(config["operator"], "ckyrouac");
     assert_eq!(config["bot"], "ckyrouac-bot");
-    assert_eq!(config["dispatchRepo"], "ckyrouac/tracker");
-    assert_eq!(config["usage"]["repository"], "ckyrouac/tracker");
+    assert_eq!(config["dispatchRepo"], "ckyrouac-dev/tracker");
+    assert_eq!(config["usage"]["repository"], "ckyrouac-dev/tracker");
     assert_eq!(config["usage"]["issue"], 2, "usage snapshot target is tracker#2");
-    assert_eq!(config["follow"], json!(["ckyrouac/agentic-sandbox"]));
-    assert_eq!(config["workRepositories"], json!(["ckyrouac/agentic-sandbox"]));
-    assert_eq!(config["board"], json!({"owner": "ckyrouac", "project": 1}));
-    assert_eq!(config["pr"]["noMerge"], json!(["ckyrouac/agentic-sandbox", "ckyrouac/tracker"]));
+    assert_eq!(config["follow"], json!(["ckyrouac-dev/agentic-sandbox"]));
+    assert_eq!(config["workRepositories"], json!(["ckyrouac-dev/agentic-sandbox"]));
+    assert_eq!(config["board"], json!({"owner": "ckyrouac-dev", "project": 1}));
+    assert_eq!(config["pr"]["noMerge"], json!(["ckyrouac-dev/agentic-sandbox", "ckyrouac-dev/tracker"]));
 }
 
 #[test]
@@ -844,7 +844,7 @@ fn poll_read_sts_is_opt_in_and_does_not_change_the_pass_writer() {
         assert.match(mint, /timeout-minutes: 1/);
         assert.match(mint, /uses: octo-sts\/action@f603d3be9d8dd9871a265776e625a27b00effe05/);
         assert.match(mint, /domain: \$\{\{ vars.POLL_READ_STS_DOMAIN \}\}/);
-        assert.match(mint, /scope: ckyrouac\n          identity: tracker-poll-reads/);
+        assert.match(mint, /scope: ckyrouac-dev\n          identity: tracker-poll-reads/);
         assert.doesNotMatch(mint, /continue-on-error|secrets\./);
         assert.match(read, /timeout-minutes: 2/);
         const mintGate = expression(mint, 'if');
@@ -901,7 +901,7 @@ fn poll_read_sts_is_opt_in_and_does_not_change_the_pass_writer() {
             const got = spawnSync('bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', shell], {
               cwd: temp, encoding: 'utf8', timeout: 5000,
               env: { PATH: `${temp}:${process.env.PATH}`, HOME: process.env.HOME, BASH_ENV: '', ENV: '', GH_TOKEN: token, DISPATCH_TOKEN: 'job-dispatch',
-                DEFAULT_BRANCH: 'main', GITHUB_REPOSITORY: 'ckyrouac/tracker',
+                DEFAULT_BRANCH: 'main', GITHUB_REPOSITORY: 'ckyrouac-dev/tracker',
                 AGENT_BOARD_REV: 'b'.repeat(40), CALLS: calls, FAIL: fail },
             });
             assert.equal(got.status, fail ? 1 : 0, got.stderr);
@@ -1121,7 +1121,7 @@ fn weekly_blog_passes_its_configured_settings_and_partial_to_digest() {
     let board = json_file("../poll/agent-board.json");
     assert_eq!(board["operator"], "ckyrouac");
     assert_eq!(board["bot"], "ckyrouac-bot");
-    assert_eq!(board["follow"], json!(["ckyrouac/agentic-sandbox"]));
+    assert_eq!(board["follow"], json!(["ckyrouac-dev/agentic-sandbox"]));
     assert!(config["operator"].as_str().is_some_and(|s| !s.is_empty()));
     assert!(config["bot"].as_str().is_some_and(|s| !s.is_empty()));
     let configured_follow = config["follow"].as_array().expect("digest follow");
@@ -1132,7 +1132,7 @@ fn weekly_blog_passes_its_configured_settings_and_partial_to_digest() {
         assert_eq!(repo.split('/').count(), 2, "{key}: expected OWNER/REPO");
     }
     let pass = json_file("../pass.json");
-    assert_eq!(pass["board"], json!({"owner": "ckyrouac", "project": 1}));
+    assert_eq!(pass["board"], json!({"owner": "ckyrouac-dev", "project": 1}));
     assert!(config["owner"].as_str().is_some_and(|s| !s.is_empty()));
     assert!(config["project"].as_u64().is_some_and(|n| n > 0));
     for (key, expected) in [
@@ -1389,7 +1389,7 @@ const REPOS: &[Repo] = &{
         Repo { name, fork: false, topics: &[], origin: "" }
     }
     [
-        owned("ckyrouac/tracker"), owned("ckyrouac/agentic-sandbox"),
+        owned("ckyrouac-dev/tracker"), owned("ckyrouac-dev/agentic-sandbox"),
         owned("cgwalters-forge/tracker"), owned("cgwalters-forge/agentic-job"), owned("cgwalters-forge/agent-board"),
         owned("cgwalters-forge/review"), owned("cgwalters-forge/actions"), owned("cgwalters-forge/agenthome"),
         owned("cgwalters-forge/misctool"), owned("cgwalters-forge/forge-infra"),
@@ -1549,7 +1549,7 @@ fn dispatch_forwards_optional_issue_repository_without_redirecting_work() {
     assert!(input.contains("        type: string\n        default: ''\n"));
     assert!(!input.contains("required: true"));
     let run = workflow.split_once("\n  run:\n").unwrap().1.split_once("\n  # Threat:").unwrap().0;
-    let wrapper = "ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml";
+    let wrapper = "ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml";
     assert!(has_line(run, &format!("    uses: {wrapper}@52b2941269fb5db06ca874c0f74a9f514ffc203c")));
     for line in [
         "      repo: ${{ inputs.repo }}",
@@ -1566,7 +1566,7 @@ fn dispatch_forwards_optional_issue_repository_without_redirecting_work() {
     let title = workflow.lines().find(|line| line.starts_with("run-name:")).unwrap();
     assert!(title.starts_with("run-name: ${{ inputs.kind }} ${{ inputs.repo }}#${{ inputs.item }}"));
     assert!(!title.contains("issue_repo"));
-    for source in ["", "ckyrouac/agentic-sandbox"] {
+    for source in ["", "ckyrouac-dev/agentic-sandbox"] {
         let selected = run_step(&step_script("Resolve the bounds"), &[
             ("KIND", "implement"), ("MIDSTREAM", "false"), ("ISSUE_REPO", source),
         ]).unwrap();
@@ -1616,22 +1616,22 @@ fn agentic_job_policy_checks_dispatch_bases_and_issue_repositories() {
     let compile = |base: &str, source: &str| {
         let bounds = path_of("dispatch.toml");
         let mut args = vec![
-            "policy", "--allow", &bounds, "--repo", "ckyrouac/agentic-sandbox",
-            "--clone-url", "https://github.com/ckyrouac/agentic-sandbox", "--base", base,
+            "policy", "--allow", &bounds, "--repo", "ckyrouac-dev/agentic-sandbox",
+            "--clone-url", "https://github.com/ckyrouac-dev/agentic-sandbox", "--base", base,
             "--kind", "branch", "--outputs", "create_pull_request,noop,missing_tool,missing_data",
-            "--max-outputs", "3", "--output-repo", "ckyrouac/agentic-sandbox",
+            "--max-outputs", "3", "--output-repo", "ckyrouac-dev/agentic-sandbox",
         ];
         if !source.is_empty() {
             args.extend(["--item-repo", source]);
         }
         agentic_job(&args)
     };
-    for (base, source) in [("main", ""), ("main", "ckyrouac/agentic-sandbox"), ("dispatch/test", "")] {
+    for (base, source) in [("main", ""), ("main", "ckyrouac-dev/agentic-sandbox"), ("dispatch/test", "")] {
         let result = compile(base, source);
         assert!(result.status.success(), "{base} {source}: {}", String::from_utf8_lossy(&result.stderr));
         let policy: Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(policy["repo"], "ckyrouac/agentic-sandbox");
-        assert_eq!(policy["clone_url"], "https://github.com/ckyrouac/agentic-sandbox");
+        assert_eq!(policy["repo"], "ckyrouac-dev/agentic-sandbox");
+        assert_eq!(policy["clone_url"], "https://github.com/ckyrouac-dev/agentic-sandbox");
         assert_eq!(policy["base"], base);
         assert_eq!(policy["safe_outputs"]["create_pull_request"]["ready_when_complete"], true);
     }
@@ -1643,7 +1643,7 @@ fn agentic_job_policy_checks_dispatch_bases_and_issue_repositories() {
 
     // Neither another owner nor an unlisted repository in our owner gains
     // issue/reporting authority merely by being named in a dispatch input.
-    for source in ["other/tracker", "ckyrouac/tracker", "ckyrouac/agentic-sandbox/extra"] {
+    for source in ["other/tracker", "ckyrouac-dev/tracker", "ckyrouac-dev/agentic-sandbox/extra"] {
         let result = compile("main", source);
         assert!(!result.status.success(), "{source}");
         assert!(result.stdout.is_empty(), "refusal releases no policy");
@@ -1676,7 +1676,7 @@ fn acp_experiment_is_hosted_and_a_child_agent_and_hosted_has_none() {
 fn every_rust_target_gets_rustfmt_and_clippy_with_cargo() {
     let hosted = toml_file("hosted.toml");
     let entries = hosted["setup"]["repo-packages"].as_table().expect("[setup.repo-packages]");
-    for repo in ["ckyrouac/tracker", "ckyrouac/agentic-sandbox"] {
+    for repo in ["ckyrouac-dev/tracker", "ckyrouac-dev/agentic-sandbox"] {
         assert_eq!(strings(&entries[repo], repo), ["cargo", "rustfmt", "rust-clippy"]);
     }
     for (repo, packages) in entries {
@@ -1828,7 +1828,7 @@ fn public_base_secret_lines_are_allowed_only_for_ordinary_tasks() {
 
 #[test]
 fn deployment_work_target_is_shared_by_primary_dispatch_and_fix_bounds() {
-    let work = "ckyrouac/agentic-sandbox";
+    let work = "ckyrouac-dev/agentic-sandbox";
     let target = known(work);
     for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
         assert_eq!(repos(name), [work.to_owned()], "{name}");
@@ -1897,7 +1897,7 @@ max_patch_files = 10
     assert_eq!(actual["bases"], toml::Value::Array(vec!["main".into()]));
     assert_ne!(repos("implement-secondary.toml"), repos("dispatch.toml"),
         "the legacy secondary proposal bounds are not a dispatch target in this deployment");
-    assert!(!admits("implement-secondary.toml", known("ckyrouac/agentic-sandbox")));
+    assert!(!admits("implement-secondary.toml", known("ckyrouac-dev/agentic-sandbox")));
     assert!(actual["github"]["outputs"]["create_pull_request"].as_table().unwrap().get("ready_when_complete").is_none(),
         "secondary-mode proposals stay drafts");
     for file in ["dispatch.toml", "fix.toml", "comment.toml", "midstream.toml", "midstream-fix.toml"] {
@@ -1934,10 +1934,10 @@ fn agentic_job_secondary_policy_admission() {
     }
     for (file, repo, kind, outputs, extra, has_secondary) in [
         ("implement-secondary.toml", "cgwalters-forge/tracker", "branch", "create_pull_request,noop,missing_data", vec![], true),
-        ("dispatch.toml", "ckyrouac/agentic-sandbox", "branch", "create_pull_request,noop", vec![], false),
-        ("comment.toml", "ckyrouac/agentic-sandbox", "analysis", "add_comment,noop", vec![], false),
+        ("dispatch.toml", "ckyrouac-dev/agentic-sandbox", "branch", "create_pull_request,noop", vec![], false),
+        ("comment.toml", "ckyrouac-dev/agentic-sandbox", "analysis", "add_comment,noop", vec![], false),
         ("implement-secondary.toml", "cgwalters-forge/tracker", "analysis", "add_comment,noop", vec![], false),
-        ("fix.toml", "ckyrouac/agentic-sandbox", "branch", "push_to_pull_request_branch,noop",
+        ("fix.toml", "ckyrouac-dev/agentic-sandbox", "branch", "push_to_pull_request_branch,noop",
             vec!["--pull-request", "1", "--head", "0000000000000000000000000000000000000000"], false),
     ] {
         let file_path = path_of(file);
@@ -2046,7 +2046,7 @@ fn agentic_job_replays_a_redacted_endpoint_deletion_and_leaves_ordinary_patches_
     const PLACEHOLDER: &str = "<inference-address>";
     const PATCH: &str = "aw-agent-run-7.patch";
     // A literal in dispatch.toml; matching it needs no organization metadata.
-    const TARGET: &str = "ckyrouac/agentic-sandbox";
+    const TARGET: &str = "ckyrouac-dev/agentic-sandbox";
     let dir = temp_path("replay");
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -2167,7 +2167,7 @@ fn agentic_job_replays_a_redacted_endpoint_deletion_and_leaves_ordinary_patches_
 // first-party repository; dispatch and fix list the same names.
 #[test]
 fn deployment_work_target_has_matching_primary_bounds() {
-    let repo = "ckyrouac/agentic-sandbox";
+    let repo = "ckyrouac-dev/agentic-sandbox";
     for name in ["dispatch.toml", "fix.toml", "comment.toml"] {
         assert!(admits(name, known(repo)), "{name}");
         assert!(!admits(name, known("cgwalters-forge/forge-infra")), "{name}: upstream-only target");
@@ -2179,7 +2179,7 @@ fn deployment_work_target_has_matching_primary_bounds() {
 
 #[test]
 fn configured_work_target_is_followed_and_not_a_midstream_fork() {
-    let repo = "ckyrouac/agentic-sandbox";
+    let repo = "ckyrouac-dev/agentic-sandbox";
     for name in ["dispatch.toml", "fix.toml", "comment.toml"] {
         assert!(admits(name, known(repo)), "{name}");
     }
@@ -2391,9 +2391,9 @@ fn runner_map_edits_are_refused_even_with_first_party_workflow_exemption() {
     let head = "0".repeat(40);
     // Bring-up: the sandbox is the only target and no repository is
     // unprotected, so `.github` stays refused there too.
-    assert_eq!(lists("dispatch.toml"), vec![vec!["ckyrouac/agentic-sandbox".to_owned()]]);
+    assert_eq!(lists("dispatch.toml"), vec![vec!["ckyrouac-dev/agentic-sandbox".to_owned()]]);
     assert!(lists("fix.toml").iter().skip(1).all(|repos| repos.is_empty()));
-    for (repo, listed) in [("ckyrouac/agentic-sandbox", false)] {
+    for (repo, listed) in [("ckyrouac-dev/agentic-sandbox", false)] {
         for (file, kind) in [("dispatch.toml", "create_pull_request"), ("fix.toml", "push_to_pull_request_branch")] {
             let file_path = path_of(file);
             let clone_url = format!("https://github.com/{repo}");
@@ -2444,10 +2444,10 @@ fn recorded_excluded_tracker_fix_still_refuses_identical_requests() {
     if !agentic_job_installed() {
         return;
     }
-    let repo = "ckyrouac/agentic-sandbox";
+    let repo = "ckyrouac-dev/agentic-sandbox";
     let compile = |branch: &str| agentic_job(&[
         "policy", "--allow", &path_of("fix.toml"), "--repo", repo,
-        "--clone-url", "https://github.com/ckyrouac/agentic-sandbox", "--kind", "branch",
+        "--clone-url", "https://github.com/ckyrouac-dev/agentic-sandbox", "--kind", "branch",
         "--outputs", request["OUTPUTS"].as_str().unwrap(), "--max-outputs", "3",
         "--base", branch, "--pull-request", "1050", "--head", request["PUSH_HEAD"].as_str().unwrap(),
         "--output-repo", repo,
@@ -2570,7 +2570,7 @@ fn fix_bounds_have_no_own_author_exception_during_bring_up() {
     let bounds: toml::Table = toml::from_str(&read("fix.toml")).expect("deployment fix bounds");
     let push = &bounds["github"]["outputs"]["push_to_pull_request_branch"];
     assert!(push.get("own_author").is_none());
-    assert_eq!(repos("fix.toml"), ["ckyrouac/agentic-sandbox"]);
+    assert_eq!(repos("fix.toml"), ["ckyrouac-dev/agentic-sandbox"]);
 }
 
 // With no own_author, the policy job refuses an unlisted repository's pull
@@ -2581,7 +2581,7 @@ fn agentic_job_policy_refuses_unlisted_repositories_even_for_the_configured_bot(
         return;
     }
     let head = "0".repeat(40);
-    let repo = "ckyrouac/tracker";
+    let repo = "ckyrouac-dev/tracker";
     for file in ["fix.toml", "midstream-fix.toml"] {
         assert!(!repos(file).iter().any(|r| r == repo), "{file} lists {repo}");
         let path = path_of(file);
@@ -2602,7 +2602,7 @@ fn agentic_job_policy_refuses_unlisted_repositories_even_for_the_configured_bot(
 // dispatch.toml's targets with no pull request.
 #[test]
 fn dispatch_comment_and_fix_bounds_share_only_the_configured_work_target() {
-    let work = "ckyrouac/agentic-sandbox";
+    let work = "ckyrouac-dev/agentic-sandbox";
     for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
         assert_eq!(repos(name), [work.to_owned()], "{name}");
         assert!(rules(name).is_empty(), "{name}: deployment bounds use exact target names");
@@ -2747,7 +2747,7 @@ fn legacy_epic_idle_triage_hands_back_only_on_the_epic() {
     if !agentic_job_installed() {
         return;
     }
-    let repo = "ckyrouac/agentic-sandbox";
+    let repo = "ckyrouac-dev/agentic-sandbox";
     let selected = run_step(&step_script("Resolve the bounds"), &[
         ("KIND", "triage"), ("PULL", "false"), ("MIDSTREAM", "false"),
     ]).unwrap();
@@ -2795,15 +2795,15 @@ fn agentic_job_checks_recovery_obsolete_and_replan_outcomes() {
             "--kind", "analysis", "--outputs", "all", "--max-outputs", "3", "--base", "main", "--output-repo", repo,
         ])
     };
-    for (repo, admitted) in [("ckyrouac/agentic-sandbox", true), ("ckyrouac/tracker", false),
+    for (repo, admitted) in [("ckyrouac-dev/agentic-sandbox", true), ("ckyrouac-dev/tracker", false),
         ("cgwalters-forge/tracker", false), ("bootc-dev/bootc", false)] {
         let result = policy("recovery.toml", repo);
         assert_eq!(result.status.success(), admitted, "{repo}: {}", String::from_utf8_lossy(&result.stderr));
     }
-    let comment: Value = serde_json::from_slice(&policy("comment.toml", "ckyrouac/agentic-sandbox").stdout).unwrap();
+    let comment: Value = serde_json::from_slice(&policy("comment.toml", "ckyrouac-dev/agentic-sandbox").stdout).unwrap();
     let keys = |p: &Value| p["safe_outputs"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert_eq!(keys(&comment), ["add_comment", "missing_data", "missing_tool", "noop"]);
-    let recovery = policy("recovery.toml", "ckyrouac/agentic-sandbox");
+    let recovery = policy("recovery.toml", "ckyrouac-dev/agentic-sandbox");
     let recovery: Value = serde_json::from_slice(&recovery.stdout).unwrap();
     assert_eq!(keys(&recovery), ["add_comment", "close_pull_request", "create_issue", "missing_data", "missing_tool", "noop"]);
     let dir = temp_path("recovery-check");
@@ -2815,14 +2815,14 @@ fn agentic_job_checks_recovery_obsolete_and_replan_outcomes() {
     let close = |repo: &str, number: u64| json!({"type": "close_pull_request", "repo": repo, "pull_request_number": number, "body": "Closed by agent triage."});
     let issue = json!({"type": "create_issue", "title": "Replan the exhausted change", "body": "An implement plan for the replacement change."});
     let comment = json!({"type": "add_comment", "body": "```agent-board-pr-triage\n{}\n```"});
-    let own = "ckyrouac/agentic-sandbox";
+    let own = "ckyrouac-dev/agentic-sandbox";
     // Each refusal names its reason, so a case cannot pass on an unrelated one.
     for (name, items, refusal) in [
         ("obsolete", vec![close(own, 7), comment.clone()], None),
         ("replan", vec![issue.clone(), close(own, 7), comment.clone()], None),
         // The known limit recovery.toml states: no bound ties the close to the item.
         ("close another of ours", vec![close(own, 8), comment.clone()], None),
-        ("close elsewhere", vec![close("ckyrouac/tracker", 7), comment.clone()], Some("which is not the policy's")),
+        ("close elsewhere", vec![close("ckyrouac-dev/tracker", 7), comment.clone()], Some("which is not the policy's")),
         ("two closes", vec![close(own, 7), close(own, 8)], Some("Too many items of type 'close_pull_request'")),
         ("two issues", vec![issue.clone(), issue, close(own, 7)], Some("Too many items of type 'create_issue'")),
         ("pull request", vec![json!({"type": "create_pull_request", "title": "x", "body": "x", "branch": "x"})], Some("Unexpected output type 'create_pull_request'")),
@@ -2860,7 +2860,7 @@ fn midstream_bounds_remain_separate_from_the_deployment_target() {
             .collect()
     };
     assert_eq!((repos("midstream.toml"), rules("midstream.toml")), (vec![], vec![midstream_rule()]));
-    assert_eq!(repos("dispatch.toml"), ["ckyrouac/agentic-sandbox"]);
+    assert_eq!(repos("dispatch.toml"), ["ckyrouac-dev/agentic-sandbox"]);
     assert!(rules("dispatch.toml").is_empty());
     assert_eq!(repos("fix.toml"), repos("dispatch.toml"));
     assert!(rules("midstream-fix.toml").is_empty() && rules("fix.toml").is_empty());
@@ -2921,8 +2921,8 @@ fn the_bounds_admit_each_repository_by_name_or_metadata() {
     const MIDSTREAM: [bool; 6] = [false, true, false, true, false, false];
     const NONE: [bool; 6] = [false; 6];
     for (repo, expected) in [
-        ("ckyrouac/agentic-sandbox", WORK),
-        ("ckyrouac/tracker", NONE),
+        ("ckyrouac-dev/agentic-sandbox", WORK),
+        ("ckyrouac-dev/tracker", NONE),
         ("cgwalters-forge/bootc", MIDSTREAM),
         ("cgwalters-forge/bcvk", MIDSTREAM),
         ("cgwalters-forge/ostree", MIDSTREAM),
@@ -2934,7 +2934,7 @@ fn the_bounds_admit_each_repository_by_name_or_metadata() {
         let got = files.map(|file| admits(file, known(repo)));
         assert_eq!(got, expected, "{repo}: {files:?}");
     }
-    assert_eq!(repos("dispatch.toml"), ["ckyrouac/agentic-sandbox"]);
+    assert_eq!(repos("dispatch.toml"), ["ckyrouac-dev/agentic-sandbox"]);
     assert_eq!(repos("fix.toml"), repos("dispatch.toml"));
 }
 
@@ -2943,10 +2943,10 @@ fn agentic_job_policy_admits_only_the_configured_target_for_dispatch_comments_an
     if !agentic_job_installed() {
         return;
     }
-    let repo = "ckyrouac/agentic-sandbox";
+    let repo = "ckyrouac-dev/agentic-sandbox";
     let policy = |file: &str, kind: &str, outputs: &str| {
         agentic_job(&[
-            "policy", "--allow", &path_of(file), "--repo", repo, "--clone-url", "https://github.com/ckyrouac/agentic-sandbox",
+            "policy", "--allow", &path_of(file), "--repo", repo, "--clone-url", "https://github.com/ckyrouac-dev/agentic-sandbox",
             "--kind", kind, "--outputs", outputs, "--max-outputs", "3", "--base", "main",
         ])
         .status
@@ -2972,7 +2972,7 @@ fn agentic_job_policy_admits_only_the_configured_target_for_dispatch_comments_an
     for branch in ["main", "feature/x", "BOT/x", "bots/x", "x/bot/y"] {
         assert!(!fix(repo, branch), "{repo} {branch}");
     }
-    assert!(!fix("ckyrouac/tracker", "bot/x"), "the tracker is not the work repository");
+    assert!(!fix("ckyrouac-dev/tracker", "bot/x"), "the tracker is not the work repository");
 }
 
 // The policy job's own reading of the rules on live metadata, for
@@ -2990,8 +2990,8 @@ fn agentic_job_policy_admits_unnamed_repositories_by_live_metadata() {
         ("cgwalters-forge/gh-aw", "midstream.toml", false), ("cgwalters-forge/gh-aw", "dispatch.toml", false),
         ("cgwalters-forge/secure-host", "dispatch.toml", false), ("cgwalters-forge/secure-host", "midstream.toml", false),
         ("bootc-dev/bcvk", "comment.toml", false), ("bootc-dev/homebrew-bcvk", "comment.toml", false),
-        ("ckyrouac/agentic-sandbox", "dispatch.toml", true), ("ckyrouac/agentic-sandbox", "comment.toml", true),
-        ("ckyrouac/tracker", "dispatch.toml", false),
+        ("ckyrouac-dev/agentic-sandbox", "dispatch.toml", true), ("ckyrouac-dev/agentic-sandbox", "comment.toml", true),
+        ("ckyrouac-dev/tracker", "dispatch.toml", false),
     ] {
         let (kind, outputs) = match file {
             "comment.toml" => ("analysis", "add_comment,noop"),
@@ -3027,7 +3027,7 @@ fn agentic_job_policy_keeps_ready_when_complete_from_both_bounds_and_the_midstre
     };
     let head = "0".repeat(40);
     for (repo, allow, fix, expected) in [
-        ("ckyrouac/agentic-sandbox", "dispatch.toml", "fix.toml", true),
+        ("ckyrouac-dev/agentic-sandbox", "dispatch.toml", "fix.toml", true),
         ("cgwalters-forge/composefs-rs", "midstream.toml", "midstream-fix.toml", false),
         ("cgwalters-forge/gh-agentic-workflows", "midstream.toml", "midstream-fix.toml", false),
     ] {
@@ -3138,7 +3138,7 @@ fn agentic_job_accepts_only_noop_of_the_default_off_text_fix_handbacks() {
     let policy_path = dir.join("policy.json");
     let collected = dir.join("collected.json");
     for (file, repo, author) in [
-        ("fix.toml", "ckyrouac/agentic-sandbox", "ckyrouac-bot"),
+        ("fix.toml", "ckyrouac-dev/agentic-sandbox", "ckyrouac-bot"),
         ("midstream-fix.toml", "cgwalters-forge/composefs-rs", "cgwalters-bot"),
     ] {
         let path = path_of(file);
@@ -3455,7 +3455,7 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
             // stalls on a second, unversioned `actions/...yml@<commit>`.
             let dispatch_wrapper = file == "dispatch.yml"
                 && uses.split_once('@')
-                    .is_some_and(|(path, pin)| path == "ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml"
+                    .is_some_and(|(path, pin)| path == "ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml"
                          && pin == "52b2941269fb5db06ca874c0f74a9f514ffc203c");
             // These callers compose the harness directly: policy/check/apply and the
             // actions must run at one immutable source revision. Its workflow
@@ -3474,9 +3474,9 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
                 continue;
             }
             let deployed_review_wrapper = file == "review.yml"
-                && uses == "ckyrouac/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c";
+                && uses == "ckyrouac-dev/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c";
             let deployed_tailscale = matches!(file.as_str(), "poll.yml" | "tailnet-check.yml")
-                && uses == "ckyrouac/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c";
+                && uses == "ckyrouac-dev/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c";
             if matches!(file.as_str(), "broker-probe.yml" | "weekly-comparison.yml" | "retro.yml")
                 && uses == "cgwalters-forge/actions/tailscale@main" {
                 upstream_tailscale_exceptions += 1;
@@ -3522,15 +3522,15 @@ fn deployment_workflows_use_the_ckyrouac_wrapper_pin() {
     let pin = "52b2941269fb5db06ca874c0f74a9f514ffc203c";
     let dispatch = read("../workflows/dispatch.yml");
     let review = read("../workflows/review.yml");
-    assert!(dispatch.contains(&format!("uses: ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml@{pin}")));
-    assert!(review.contains(&format!("uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@{pin}")));
+    assert!(dispatch.contains(&format!("uses: ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml@{pin}")));
+    assert!(review.contains(&format!("uses: ckyrouac-dev/actions/.github/workflows/cgwalters-review.yml@{pin}")));
     for workflow in [&dispatch, &review] {
         let pins: Vec<_> = workflow.lines().filter_map(|line| {
-            line.trim_start().strip_prefix("uses: ckyrouac/actions/")?
+            line.trim_start().strip_prefix("uses: ckyrouac-dev/actions/")?
                 .split_once('@').map(|(_, pin)| pin.split_whitespace().next().unwrap())
         }).collect();
         assert!(!pins.is_empty());
-        assert!(pins.iter().all(|candidate| *candidate == pin), "mixed ckyrouac/actions pins: {pins:?}");
+        assert!(pins.iter().all(|candidate| *candidate == pin), "mixed ckyrouac-dev/actions pins: {pins:?}");
     }
 }
 
@@ -3606,10 +3606,10 @@ fn deployment_callers_hold_one_wrappers_pin() {
     let dispatch = read("../workflows/dispatch.yml");
     let review = read("../workflows/review.yml");
     let dispatch_pin = dispatch.lines().find_map(|line| line.trim_start()
-        .strip_prefix("uses: ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml@"))
+        .strip_prefix("uses: ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml@"))
         .unwrap_or_else(|| panic!("dispatch.yml has no deployment wrapper pin"));
     let review_pin = review.lines().find_map(|line| line.trim_start()
-        .strip_prefix("uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@"))
+        .strip_prefix("uses: ckyrouac-dev/actions/.github/workflows/cgwalters-review.yml@"))
         .and_then(|pin| pin.split_whitespace().next())
         .unwrap_or_else(|| panic!("review.yml has no deployment wrapper pin"));
     assert!(is_commit(dispatch_pin), "dispatch wrapper must use an immutable SHA");
@@ -3633,7 +3633,7 @@ fn the_pass_follows_every_work_repository() {
     let pass = json_file("../pass.json");
     assert_eq!(unfollowed_work_repositories(&pass), Vec::<&str>::new(), "work repositories must be followed");
 
-    let work = "ckyrouac/agentic-sandbox";
+    let work = "ckyrouac-dev/agentic-sandbox";
     let mut missing = pass.clone();
     missing["follow"].as_array_mut().unwrap().retain(|entry| entry != work);
     assert_eq!(unfollowed_work_repositories(&missing), vec![work], "must detect removing {work} from follow");
@@ -3654,7 +3654,7 @@ fn the_pass_follows_every_work_repository() {
 #[test]
 fn the_pass_follows_and_holds_merging_for_the_work_target() {
     let pass = json_file("../pass.json");
-    let work = json!("ckyrouac/agentic-sandbox");
+    let work = json!("ckyrouac-dev/agentic-sandbox");
     for list in [&pass["follow"], &pass["workRepositories"], &pass["pr"]["noMerge"]] {
         assert!(list.as_array().expect("repository list").contains(&work));
     }
@@ -3664,7 +3664,7 @@ fn the_pass_follows_and_holds_merging_for_the_work_target() {
 #[test]
 fn the_pass_preserves_read_budget_for_ready_work() {
     let pass = json_file("../pass.json");
-    assert_eq!(pass["usage"], json!({"repository": "ckyrouac/tracker", "issue": 2, "probe": true}));
+    assert_eq!(pass["usage"], json!({"repository": "ckyrouac-dev/tracker", "issue": 2, "probe": true}));
     assert_eq!(pass["wip"], 1);
     assert_eq!(pass["openPrCap"], 1);
 }

@@ -1,6 +1,6 @@
 # Bounded dispatch target for the ckyrouac deployment bring-up.
 hosts = ["github.com"]
-repos = ["ckyrouac/agentic-sandbox"]
+repos = ["ckyrouac-dev/agentic-sandbox"]
 bases = ["main", "dispatch/**"]
 max_outputs = 3
 max_patch_bytes = 1048576

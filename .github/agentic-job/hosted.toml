@@ -86,8 +86,8 @@ packages = ["python3-venv", "nftables", "just"]
 #   static.crates.io  the crates, checked against Cargo.lock
 #   github.com        git dependencies (git fetch is already allowed)
 # Their build scripts and proc macros run as the agent, the runner's user.
-"ckyrouac/tracker" = ["cargo", "rustfmt", "rust-clippy"]
-"ckyrouac/agentic-sandbox" = ["cargo", "rustfmt", "rust-clippy"]
+"ckyrouac-dev/tracker" = ["cargo", "rustfmt", "rust-clippy"]
+"ckyrouac-dev/agentic-sandbox" = ["cargo", "rustfmt", "rust-clippy"]
 
 # The window each broker model is given, which Vibe compacts at three
 # quarters of (agentic-job's docs/harness.md). Without an entry a model gets

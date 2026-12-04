@@ -1,5 +1,5 @@
 # An agent's review of every pull request here, through our deployment's
-# review entrypoint, ckyrouac/actions' cgwalters-review.yml, which
+# review entrypoint, ckyrouac-dev/actions' cgwalters-review.yml, which
 # composes agentic-job v0.6.16's review jobs with our tailnet join and
 # inference defaults, and admits PRs as agentic-job's review.yml did
 # (#625). It reads its bounds (workflow/review.toml,
@@ -30,7 +30,7 @@ jobs:
   review:
     if: github.event_name == 'workflow_dispatch'
     # Base-owned policy; the head is fetched only as data inside the sandbox.
-    uses: ckyrouac/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac/actions main
+    uses: ckyrouac-dev/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac-dev/actions main
     # The union of the wrapper's job grants: statuses for its compatibility
     # status, id-token for the tailnet join. No SAFE_OUTPUTS_PAT: the
     # wrapper gives it only to apply, the comment fallback; real reviews

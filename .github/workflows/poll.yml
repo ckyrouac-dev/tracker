@@ -158,7 +158,7 @@ jobs:
         id: tailnet
         continue-on-error: true
         timeout-minutes: 3
-        uses: ckyrouac/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
+        uses: ckyrouac-dev/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
         with:
           hostname: pass-${{ github.run_id }}-${{ github.run_attempt }}
       # The broker's address stays in the variable the agent job, the
@@ -546,7 +546,7 @@ jobs:
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
         with:
           domain: ${{ vars.POLL_READ_STS_DOMAIN }}
-          scope: ckyrouac
+          scope: ckyrouac-dev
           identity: tracker-poll-reads
       - name: Start the agent-board pin bump
         if: ${{ !cancelled() && vars.AGENT_BOARD_PIN == 'enabled' && (vars.POLL_READ_STS_DOMAIN == '' || inputs.chain || steps.poll-read-token.outcome == 'success') }}

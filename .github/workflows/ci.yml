@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ckyrouac/actions
+          repository: ckyrouac-dev/actions
           ref: 81c8446f6bf9ea56d64582764a30bd5cce5741ce
           fetch-depth: 0 # also contains the earlier recorded wrapper
           path: admission-actions
@@ -82,7 +82,7 @@ jobs:
           const { runInNewContext } = require('node:vm');
           const workflow = fs.readFileSync('.github/workflows/dispatch.yml', 'utf8');
           const run = workflow.split('\n  run:\n')[1].split('\n  admission-receipt:\n')[0];
-          const [, path, pin] = /uses: ckyrouac\/actions\/(\.github\/workflows\/cgwalters-agentic-job\.yml)@([a-f0-9]{40})/.exec(run);
+          const [, path, pin] = /uses: ckyrouac-dev\/actions\/(\.github\/workflows\/cgwalters-agentic-job\.yml)@([a-f0-9]{40})/.exec(run);
           const wrapper = execFileSync('git', ['-C', process.env.ADMISSION_ACTIONS || 'admission-actions', 'show', `${pin}:${path}`], { encoding: 'utf8' });
           const step = /- name: Resolve the fix comment opt-in[^]*?        run: \|\n((?: {10}.*\n|\n)+)/.exec(workflow)[1].replace(/^ {10}/gm, '');
           const policyJob = wrapper.split('\n  policy:\n')[1].split('\n  register:\n')[0];
@@ -102,7 +102,7 @@ jobs:
             assert.equal(result.status, 0, result.stderr);
             return result.stdout;
           };
-          const bot = 'ckyrouac-bot', botId = 357566840, tracker = 'ckyrouac/agentic-sandbox', pr = '7', branch = 'bot/offline';
+          const bot = 'ckyrouac-bot', botId = 357566840, tracker = 'ckyrouac-dev/agentic-sandbox', pr = '7', branch = 'bot/offline';
           const head = 'a'.repeat(40), banner = 'Fix run report:';
           const bounds = name => `.github/agentic-job/${name}.toml`;
           try {
@@ -132,7 +132,7 @@ jobs:
             for (const [repo, name, author, lookup, enabled] of [
               [tracker, 'fix', bot, true, true],
               [tracker, 'fix', 'human', true, false],
-              ['ckyrouac/tracker', 'fix', bot, false, false],
+              ['ckyrouac-dev/tracker', 'fix', bot, false, false],
             ]) {
               const allow = bounds(name);
               assert.equal(optIn(repo, allow, author, lookup), `enabled=${enabled}\n`, repo);
@@ -405,7 +405,7 @@ jobs:
           const workflow = fs.readFileSync('.github/disabled-workflows/soak.yml', 'utf8');
           const dispatch = fs.readFileSync('.github/workflows/dispatch.yml', 'utf8');
           // dispatch.yml pins this wrapper; every other caller follows main.
-          const route = /uses: (ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job\.yml)@/;
+          const route = /uses: (ckyrouac-dev\/actions\/\.github\/workflows\/cgwalters-agentic-job\.yml)@/;
           assert.equal(route.exec(workflow)[1], route.exec(dispatch)[1]);
           assert.match(workflow, /cgwalters-agentic-job\.yml@main\n/);
           assert.match(workflow, /default: '90'/);
@@ -727,7 +727,7 @@ jobs:
               openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=api.github.com',
                 '-addext', 'subjectAltName=DNS:api.github.com', '-keyout', key, '-out', csr);
               openssl('x509', '-req', '-in', csr, '-CA', ca, '-CAkey', caKey, '-days', '1', '-copy_extensions', 'copy', '-out', cert);
-              const repo = 'ckyrouac/tracker', branch = 'release/trunk';
+              const repo = 'ckyrouac-dev/tracker', branch = 'release/trunk';
               const workflow = `/repos/${repo}/actions/workflows/poll-apply.yml`;
               const log = '/repos/cgwalters-forge/operator/issues/2/comments';
               const at = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -1580,7 +1580,7 @@ jobs:
           const pass = JSON.parse(require('node:fs').readFileSync('.github/pass.json', 'utf8'));
           const filing = config => config.trackingRepo ?? config.dispatchRepo;
           for (const dispatchRepo of [pass.dispatchRepo, 'cgwalters-forge/infra']) {
-            assert.equal(filing({ ...pass, dispatchRepo }), 'ckyrouac/tracker', dispatchRepo);
+            assert.equal(filing({ ...pass, dispatchRepo }), 'ckyrouac-dev/tracker', dispatchRepo);
           }
       # Keep new scripts inline: deployment scripts and Justfile may only shrink.
       - name: Test checklist evaluation scoring
