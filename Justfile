@@ -1167,8 +1167,8 @@ test-review-caller:
     assert.deepEqual(pass.workRepositories, ['ckyrouac-dev/agentic-sandbox']);
     assert.equal(pass.board.owner, 'ckyrouac-dev');
     assert.equal(pass.board.project, 1);
-    assert.equal(pass.usage.repository, 'ckyrouac-dev/tracker');
-    assert.equal(pass.usage.issue, 2);
+    assert.equal(pass.usage.repository, 'ckyrouac-bot/bot-ops');
+    assert.equal(pass.usage.issue, 1);
     assert.ok(!Object.hasOwn(pass.pr, 'reviewPools'));
     assert.ok(!Object.hasOwn(pass.pr, 'reviewDispatchRepositories'));
 
