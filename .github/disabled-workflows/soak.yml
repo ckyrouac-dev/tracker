@@ -54,7 +54,7 @@ jobs:
     needs: validate
     # dispatch.yml's deployment wrapper, not generic agentic-job; at main,
     # as config.rs requires of every caller but dispatch and review.
-    uses: ckyrouac/actions/.github/workflows/cgwalters-agentic-job.yml@main
+    uses: ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml@main
     permissions:
       contents: read
       issues: write

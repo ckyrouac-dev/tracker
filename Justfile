@@ -21,7 +21,7 @@ test-runner-profiles:
     assert.ok(Object.values(example).every(p => p.enabled === false));
     const name = Object.keys(example)[0];
     const temp = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'runner-profile-'));
-    const env = { RUNNER_PROFILE: name, KIND: 'implement', REPO: 'ckyrouac/agentic-sandbox',
+    const env = { RUNNER_PROFILE: name, KIND: 'implement', REPO: 'ckyrouac-dev/agentic-sandbox',
       POOL: '', EFFORT: '', CONFIG: 'hosted', DETECT_MODEL: 'deployment-model',
       CALLER_REF: 'refs/heads/main', DEFAULT_BRANCH: 'main' };
     const run = (map, extra = {}) => {
@@ -1100,7 +1100,7 @@ test-review-caller:
     assert.match(job('review'), /^    needs: review-gate$/m);
     assert.match(job('run'), /^    needs: profile$/m);
     const review = job('review');
-    assert.match(review, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-agentic-job.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c$/m);
+    assert.match(review, /^    uses: ckyrouac-dev\/actions\/\.github\/workflows\/cgwalters-agentic-job.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c$/m);
     const withBlock = review.split('    with:\n')[1].split('    #')[0];
     assert.deepEqual(withBlock.trim().split('\n').map(line => line.trim().split(':')[0]), ['kind', 'repo', 'item', 'head', 'pool', 'task']);
     for (const key of ['repo', 'item', 'head', 'pool']) assert.ok(withBlock.includes(`${key}: ${expression(`inputs.${key}`)}`));
@@ -1126,12 +1126,12 @@ test-review-caller:
       assert.equal(checkGate({ HEAD: bad }).status, 1, bad);
     }
     assert.equal(checkGate({}).status, 0);
-    for (const extra of [{ EFFORT: 'heavy' }, { CONFIG: 'acp-experiment' }, { ISSUE_REPO: 'ckyrouac/tracker' }]) assert.equal(checkGate(extra).status, 1, JSON.stringify(extra));
+    for (const extra of [{ EFFORT: 'heavy' }, { CONFIG: 'acp-experiment' }, { ISSUE_REPO: 'ckyrouac-dev/tracker' }]) assert.equal(checkGate(extra).status, 1, JSON.stringify(extra));
     // Evaluate actual Actions expressions: exact producer title and exclusive routes.
     const evaluate = (source, inputs) => runInNewContext(source, { inputs, format: (s, ...args) => s.replace(/\{(\d+)\}/g, (_, n) => args[n]) });
     const title = inputs => /^run-name: (.*)$/m.exec(dispatch)[1].replace(/\$\{\{ (.*?) \}\}/g, (_, source) => evaluate(source, inputs));
-    const inputs = { kind: 'review', repo: 'ckyrouac/tracker', item: '42', head, pool: 'claude', config: 'hosted' };
-    assert.equal(title(inputs), `review ckyrouac/tracker#42 ${head} (claude)`);
+    const inputs = { kind: 'review', repo: 'ckyrouac-dev/tracker', item: '42', head, pool: 'claude', config: 'hosted' };
+    assert.equal(title(inputs), `review ckyrouac-dev/tracker#42 ${head} (claude)`);
     assert.equal(title({ ...inputs, config: 'acp-experiment' }), title(inputs), 'review title never gains config suffix');
     const kinds = ['implement', 'triage', 'research', 'session', 'review', 'fix'];
     assert.match(dispatch, new RegExp(`^        options: \\[${kinds.join(', ')}\\]$`, 'm'));
@@ -1148,8 +1148,8 @@ test-review-caller:
         assert.equal(evaluate(condition, settings), (name === 'review' || name === 'review-gate') === (kind === 'review'));
       }
       if (kind !== 'review') {
-        assert.equal(title(settings), `${kind} ckyrouac/tracker#42 (claude)`);
-        assert.equal(title({ ...settings, pool: '', config: 'acp-experiment' }), `${kind} ckyrouac/tracker#42 [acp-experiment]`);
+        assert.equal(title(settings), `${kind} ckyrouac-dev/tracker#42 (claude)`);
+        assert.equal(title({ ...settings, pool: '', config: 'acp-experiment' }), `${kind} ckyrouac-dev/tracker#42 [acp-experiment]`);
         assert.ok(fs.statSync(`.github/agentic-job/profiles/${kind}.md`).size > 0, `${kind} has a profile`);
         fs.rmSync(output, { force: true });
         execFileSync('bash', ['--noprofile', '--norc', '-euo', 'pipefail', '-c', boundsScript],
@@ -1163,11 +1163,11 @@ test-review-caller:
     }
     assert.equal(pass.operator, 'ckyrouac');
     assert.equal(pass.bot, 'ckyrouac-bot');
-    assert.deepEqual(pass.follow, ['ckyrouac/agentic-sandbox']);
-    assert.deepEqual(pass.workRepositories, ['ckyrouac/agentic-sandbox']);
-    assert.equal(pass.board.owner, 'ckyrouac');
+    assert.deepEqual(pass.follow, ['ckyrouac-dev/agentic-sandbox']);
+    assert.deepEqual(pass.workRepositories, ['ckyrouac-dev/agentic-sandbox']);
+    assert.equal(pass.board.owner, 'ckyrouac-dev');
     assert.equal(pass.board.project, 1);
-    assert.equal(pass.usage.repository, 'ckyrouac/tracker');
+    assert.equal(pass.usage.repository, 'ckyrouac-dev/tracker');
     assert.equal(pass.usage.issue, 2);
     assert.ok(!Object.hasOwn(pass.pr, 'reviewPools'));
     assert.ok(!Object.hasOwn(pass.pr, 'reviewDispatchRepositories'));
@@ -1178,12 +1178,12 @@ test-review-caller:
     assert.doesNotMatch(workflow, /^  (?:schedule|pull_request|pull_request_target|issue_comment):/m);
     assert.doesNotMatch(workflow, /^    inputs:/m);
     assert.match(workflow, /^    if: github\.event_name == 'workflow_dispatch'$/m);
-    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac\/actions main$/m);
+    assert.match(workflow, /^    uses: ckyrouac-dev\/actions\/\.github\/workflows\/cgwalters-review\.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac-dev\/actions main$/m);
     assert.doesNotMatch(workflow.replace(/^ *#.*$/gm, ''), /secrets\.|SAFE_OUTPUTS_PAT|INFERENCE_API_KEY/);
     assert.match(workflow, /^permissions: \{\}$/m);
     assert.match(workflow, /^      contents: read\n      issues: read\n      pull-requests: write\n      actions: read\n      id-token: write\n      statuses: write$/m);
     assert.match(workflow, /^  review:\n/m);
-    assert.match(workflow, /^    uses: ckyrouac\/actions\/\.github\/workflows\/cgwalters-review\.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac\/actions main$/m);
+    assert.match(workflow, /^    uses: ckyrouac-dev\/actions\/\.github\/workflows\/cgwalters-review\.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c # ckyrouac-dev\/actions main$/m);
 
     // Keep the reusable policy bounds well-formed and tied to this deployment.
     const files = ['workflow/review.toml', 'workflow/review-command.toml'];
@@ -1196,7 +1196,7 @@ test-review-caller:
     for (const [i, bound] of bounds.entries()) {
       assert.deepEqual(bound.github?.trigger, triggers[i], files[i]);
       assert.deepEqual(bound.hosts, ['github.com'], files[i]);
-      assert.deepEqual(bound.repos, ['ckyrouac/tracker'], files[i]);
+      assert.deepEqual(bound.repos, ['ckyrouac-dev/tracker'], files[i]);
       assert.deepEqual(bound.bases, ['main'], files[i]);
     }
     console.log('ok dispatch review gate, ckyrouac wrapper pins, manual-only review workflow and deployment bounds');

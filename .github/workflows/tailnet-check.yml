@@ -16,7 +16,7 @@ jobs:
       id-token: write
     steps:
       - name: Join the tailnet and check the login and the broker
-        uses: ckyrouac/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
+        uses: ckyrouac-dev/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
         with:
           hostname: tracker-tailnet-check-${{ github.run_id }}-${{ github.run_attempt }}
           check: 'true'

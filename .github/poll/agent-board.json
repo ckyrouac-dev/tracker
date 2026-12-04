@@ -6,11 +6,11 @@
   "notifications": { "reasons": ["assign", "author", "comment", "mention", "review_requested"] },
   "bot": "ckyrouac-bot",
   "mergeAuthors": ["dependabot[bot]"],
-  "dispatchRepo": "ckyrouac/tracker",
+  "dispatchRepo": "ckyrouac-dev/tracker",
   "dispatchWorkflow": "dispatch.yml",
   "reviewWorkflow": "review.yml",
-  "brokerOutage": { "repository": "ckyrouac/tracker", "author": "ckyrouac-bot", "leadSeconds": 1800 },
-  "follow": ["ckyrouac/agentic-sandbox"],
+  "brokerOutage": { "repository": "ckyrouac-dev/tracker", "author": "ckyrouac-bot", "leadSeconds": 1800 },
+  "follow": ["ckyrouac-dev/agentic-sandbox"],
   "fixPools": ["claude"],
   "toilFixPool": "claude",
   "rebaseRounds": 2,
@@ -20,10 +20,10 @@
     "checkbox": "Send the newest draft as ckyrouac-bot"
   },
   "epics": {
-    "repository": "ckyrouac/tracker"
+    "repository": "ckyrouac-dev/tracker"
   },
   "schedule": {
-    "owner": "ckyrouac",
+    "owner": "ckyrouac-dev",
     "project": 1,
     "wip": 1,
     "batch": 1,
@@ -32,6 +32,6 @@
     "fill": 1,
     "operatorRetryPools": ["claude"],
     "priorityField": "Priority",
-    "repositories": ["ckyrouac/agentic-sandbox"]
+    "repositories": ["ckyrouac-dev/agentic-sandbox"]
   }
 }
