@@ -1550,7 +1550,7 @@ fn dispatch_forwards_optional_issue_repository_without_redirecting_work() {
     assert!(!input.contains("required: true"));
     let run = workflow.split_once("\n  run:\n").unwrap().1.split_once("\n  # Threat:").unwrap().0;
     let wrapper = "ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml";
-    assert!(has_line(run, &format!("    uses: {wrapper}@52b2941269fb5db06ca874c0f74a9f514ffc203c")));
+    assert!(has_line(run, &format!("    uses: {wrapper}@1de117a9f6bc1d5847b40fec54212ba2e537a838")));
     for line in [
         "      repo: ${{ inputs.repo }}",
         "      item: ${{ inputs.item }}",
@@ -3456,7 +3456,7 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
             let dispatch_wrapper = file == "dispatch.yml"
                 && uses.split_once('@')
                     .is_some_and(|(path, pin)| path == "ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml"
-                         && pin == "52b2941269fb5db06ca874c0f74a9f514ffc203c");
+                         && pin == "1de117a9f6bc1d5847b40fec54212ba2e537a838");
             // These callers compose the harness directly: policy/check/apply and the
             // actions must run at one immutable source revision. Its workflow
             // test checks that all six pins agree.
@@ -3474,9 +3474,9 @@ fn workflows_follow_deployment_repositories_at_main_and_pin_wrapper_exceptions()
                 continue;
             }
             let deployed_review_wrapper = file == "review.yml"
-                && uses == "ckyrouac-dev/actions/.github/workflows/cgwalters-review.yml@52b2941269fb5db06ca874c0f74a9f514ffc203c";
+                && uses == "ckyrouac-dev/actions/.github/workflows/cgwalters-review.yml@1de117a9f6bc1d5847b40fec54212ba2e537a838";
             let deployed_tailscale = matches!(file.as_str(), "poll.yml" | "tailnet-check.yml")
-                && uses == "ckyrouac-dev/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c";
+                && uses == "ckyrouac-dev/actions/tailscale@1de117a9f6bc1d5847b40fec54212ba2e537a838";
             if matches!(file.as_str(), "broker-probe.yml" | "weekly-comparison.yml" | "retro.yml")
                 && uses == "cgwalters-forge/actions/tailscale@main" {
                 upstream_tailscale_exceptions += 1;
@@ -3519,7 +3519,7 @@ fn only_bringup_workflows_remain_registered() {
 // Both deployment wrappers are immutable and advance together with review.
 #[test]
 fn deployment_workflows_use_the_ckyrouac_wrapper_pin() {
-    let pin = "52b2941269fb5db06ca874c0f74a9f514ffc203c";
+    let pin = "1de117a9f6bc1d5847b40fec54212ba2e537a838";
     let dispatch = read("../workflows/dispatch.yml");
     let review = read("../workflows/review.yml");
     assert!(dispatch.contains(&format!("uses: ckyrouac-dev/actions/.github/workflows/cgwalters-agentic-job.yml@{pin}")));
@@ -3614,7 +3614,7 @@ fn deployment_callers_hold_one_wrappers_pin() {
         .unwrap_or_else(|| panic!("review.yml has no deployment wrapper pin"));
     assert!(is_commit(dispatch_pin), "dispatch wrapper must use an immutable SHA");
     assert_eq!(dispatch_pin, review_pin, "dispatch and manual review advance together");
-    assert_eq!(dispatch_pin, "52b2941269fb5db06ca874c0f74a9f514ffc203c");
+    assert_eq!(dispatch_pin, "1de117a9f6bc1d5847b40fec54212ba2e537a838");
 }
 
 // Work dispatched outside follow can finish without subsequent PR handling.

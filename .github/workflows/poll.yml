@@ -158,7 +158,7 @@ jobs:
         id: tailnet
         continue-on-error: true
         timeout-minutes: 3
-        uses: ckyrouac-dev/actions/tailscale@52b2941269fb5db06ca874c0f74a9f514ffc203c
+        uses: ckyrouac-dev/actions/tailscale@1de117a9f6bc1d5847b40fec54212ba2e537a838
         with:
           hostname: pass-${{ github.run_id }}-${{ github.run_attempt }}
       # The broker's address stays in the variable the agent job, the
