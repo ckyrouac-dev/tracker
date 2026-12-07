@@ -7,7 +7,8 @@
 # environment that gates apply and which secret is the apply token; the
 # bounds are in .github/agentic-job (dispatch.toml, comment.toml for
 # `triage` and `research`, recovery.toml for a triage of a pull request,
-# session.toml for `session`, and fix.toml for `fix`) and
+# session.toml for `session`, fix.toml for `fix`, midstream.toml and
+# midstream-fix.toml in their place for a midstream fork) and
 # the runner configuration in hosted.toml there, the wrapper's default paths.
 # The `pool` input picks the agent and model from the closed set in pools.json
 # there; empty leaves them to the repository variables AGENT and AGENT_MODEL,
@@ -48,7 +49,7 @@ on:
         type: string
         required: true
       kind:
-        description: Fixed profile (review and fix take a pull request number; fix only where fix.toml allows it)
+        description: Fixed profile (review and fix take a pull request number; fix only where fix.toml or midstream-fix.toml allows it)
         type: choice
         options: [implement, triage, research, session, review, fix]
         required: true
@@ -294,7 +295,9 @@ jobs:
           sparse-checkout: |
             .github/agentic-job/profiles
             .github/agentic-job/pools.json
+            .github/agentic-job/midstream.toml
             .github/agentic-job/fix.toml
+            .github/agentic-job/midstream-fix.toml
             .github/agent-board-install
             Justfile
       # A GitHub release outage must not stop the job: build the same just
@@ -356,29 +359,55 @@ jobs:
       # comment.toml, which admits only the bring-up target
       # (D17, docs/operator-notes.md). A session has session.toml: its batch
       # is one comment too, which the pass alone applies, within the pass's
-      # own bounds (agent-board's docs/sessions.md). A target outside the
-      # bring-up bounds is refused rather than falling back to another route.
+      # own bounds (agent-board's docs/sessions.md), but only in
+      # ckyrouac-dev, never upstream bootc-dev. A midstream fork gets
+      # midstream.toml and midstream-fix.toml, which keep its pull requests
+      # drafts: a target whose live metadata matches midstream.toml's
+      # rule, the organization, fork flag and topics that its policy checks
+      # again. A failed lookup stops the run rather than picking the
+      # ordinary bounds.
       # The wrapper takes `fix-allow` for fix and `allow`
       # for every other kind.
       # PR recovery (pass.json's pr.agentRecovery) gets recovery.toml, which
       # may close the target repository's PRs and file an issue there.
+      - name: Read the target's metadata
+        id: target
+        env:
+          REPO: ${{ inputs.repo }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          target=$(gh api "repos/${REPO}")
+          TARGET=$target python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, tomllib
+          rules = tomllib.load(open('.github/agentic-job/midstream.toml', 'rb'))['repos']
+          target = json.loads(os.environ['TARGET'])
+          if target['full_name'].lower() != os.environ['REPO'].lower():
+              raise SystemExit(f"metadata names {target['full_name']}, not {os.environ['REPO']}")
+          midstream = any(target['owner']['login'].lower() == rule['org'].lower() and target['fork'] is rule['forks']
+                          and set(rule['topics']) <= set(target['topics']) for rule in rules)
+          print(f'midstream={str(midstream).lower()}')
+          PY
       - name: Resolve the bounds
         id: bounds
         env:
           KIND: ${{ inputs.kind }}
+          MIDSTREAM: ${{ steps.target.outputs.midstream }}
           PULL: ${{ steps.item.outputs.pull }}
           REPO: ${{ inputs.repo }}
           # Threat: an injected task turning on cross-repository publication.
           # Only trusted caller settings opt in; unset is off, never an input.
         run: |
+          [[ $MIDSTREAM == true || $MIDSTREAM == false ]] ||
+            { echo "::error::no midstream decision for the target: '${MIDSTREAM}'"; exit 1; }
           dir=.github/agentic-job
           case "$KIND" in
             triage) allow=$dir/comment.toml; [[ ${PULL:-} == true ]] && allow=$dir/recovery.toml ;;
             research) allow=$dir/comment.toml ;;
             session) allow=$dir/session.toml ;;
-            *) allow=$dir/dispatch.toml ;;
+            *) allow=$dir/dispatch.toml; [[ $MIDSTREAM == true ]] && allow=$dir/midstream.toml ;;
           esac
           fix=$dir/fix.toml
+          [[ $MIDSTREAM == true ]] && fix=$dir/midstream-fix.toml
           printf 'allow=%s\nfix-allow=%s\n' "$allow" "$fix" >> "$GITHUB_OUTPUT"
       # Comment publication is limited to the configured target account, not the push
       # allowlist (in particular, D17 keeps bootc-dev fixes push-only).
@@ -518,8 +547,8 @@ jobs:
     steps:
       - name: Record dispatch admission outcome
         env:
-          ALLOW: ${{ contains(fromJSON('[".github/agentic-job/dispatch.toml",".github/agentic-job/comment.toml"]'), needs.profile.outputs.allow) && needs.profile.outputs.allow || '' }}
-          FIX_ALLOW: ${{ contains(fromJSON('[".github/agentic-job/fix.toml"]'), needs.profile.outputs.fix-allow) && needs.profile.outputs.fix-allow || '' }}
+          ALLOW: ${{ contains(fromJSON('[".github/agentic-job/dispatch.toml",".github/agentic-job/comment.toml",".github/agentic-job/midstream.toml"]'), needs.profile.outputs.allow) && needs.profile.outputs.allow || '' }}
+          FIX_ALLOW: ${{ contains(fromJSON('[".github/agentic-job/fix.toml",".github/agentic-job/midstream-fix.toml"]'), needs.profile.outputs.fix-allow) && needs.profile.outputs.fix-allow || '' }}
           PROFILE_RESULT: ${{ needs.profile.result }}
           WRAPPER_RESULT: ${{ needs.run.result }}
         run: |
@@ -529,8 +558,8 @@ jobs:
           const text = (v, pattern, max = 256) => typeof v === "string" && v.length <= max && pattern.test(v) ? v : "";
           const choice = (v, values) => values.includes(v) ? v : "";
           const kind = choice(inputs.kind, ["implement", "fix", "triage", "research"]);
-          const allow = choice(e.ALLOW, [".github/agentic-job/dispatch.toml", ".github/agentic-job/comment.toml"]);
-          const fix = choice(e.FIX_ALLOW, [".github/agentic-job/fix.toml"]);
+          const allow = choice(e.ALLOW, [".github/agentic-job/dispatch.toml", ".github/agentic-job/comment.toml", ".github/agentic-job/midstream.toml"]);
+          const fix = choice(e.FIX_ALLOW, [".github/agentic-job/fix.toml", ".github/agentic-job/midstream-fix.toml"]);
           const result = v => choice(v, ["success", "failure", "cancelled", "skipped"]);
           console.log(JSON.stringify({ schema: "tracker-dispatch-admission/v1",
             run_id: text(e.GITHUB_RUN_ID, /^[0-9]+$/, 20), run_attempt: text(e.GITHUB_RUN_ATTEMPT, /^[0-9]+$/, 10),

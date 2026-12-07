@@ -1163,8 +1163,8 @@ test-review-caller:
     }
     assert.equal(pass.operator, 'ckyrouac');
     assert.equal(pass.bot, 'ckyrouac-bot');
-    assert.deepEqual(pass.follow, ['ckyrouac-dev/agentic-sandbox']);
-    assert.deepEqual(pass.workRepositories, ['ckyrouac-dev/agentic-sandbox']);
+    assert.deepEqual(pass.follow, ['ckyrouac-dev/agentic-sandbox', 'ckyrouac-dev/bootc']);
+    assert.deepEqual(pass.workRepositories, ['ckyrouac-dev/agentic-sandbox', 'ckyrouac-dev/bootc']);
     assert.equal(pass.board.owner, 'ckyrouac-dev');
     assert.equal(pass.board.project, 1);
     assert.equal(pass.usage.repository, 'ckyrouac-bot/bot-ops');
@@ -1210,7 +1210,7 @@ test-review-wrapper actions:
     node --test .github/workflows/cgwalters-agentic-job.test.mjs
     cargo test --locked --manifest-path lint/Cargo.toml --target-dir "$target" --test review_wrapper
 
-# poll must flag the bring-up fix bounds, the same as pass.json's fixBounds:
+# poll must flag the bring-up and midstream fix bounds, the same as pass.json's fixBounds:
 # its config copy in RUNNER_TEMP cannot resolve that path.
 test-poll-bounds:
     #!/usr/bin/env node
@@ -1220,9 +1220,9 @@ test-poll-bounds:
     assert.doesNotMatch(poll, /^  schedule:/m, 'scheduled polling is disabled during bring-up');
     const command = /"\$AGENT_BOARD" pass .*\\\n(?: {12}.*\\\n)* {12}.*\n/.exec(poll)?.[0];
     assert.ok(command, 'the agent-board pass command');
-    assert.deepEqual(fixBounds, ['agentic-job/fix.toml'], 'pass.json fixBounds');
+    assert.deepEqual(fixBounds, ['agentic-job/fix.toml', 'agentic-job/midstream-fix.toml'], 'pass.json fixBounds');
     assert.deepEqual([...command.matchAll(/--fix-bounds (\S+)/g)].map(m => m[1]), fixBounds.map(f => `.github/${f}`));
-    console.log('ok poll passes bring-up fix bounds to agent-board pass');
+    console.log('ok poll passes bring-up and midstream fix bounds to agent-board pass');
 
 # poll's `next` step with a stub agent-board that prints its arguments: wakes
 # only under their variables' gates, and every flag in the pinned CLI's help
@@ -1631,7 +1631,7 @@ check-review-gate:
 # Union of bring-up implement/fix exceptions; never targets
 # without an exception. Keep discovery shared by the live and fixture checks.
 review-gate-repos:
-    @python3 -c 'import sys, tomllib; print(*sorted({r for p in sys.argv[1:] for r in tomllib.load(open(p, "rb")).get("unprotected_files", {}).get("repos", [])}))' .github/agentic-job/dispatch.toml .github/agentic-job/fix.toml .github/disabled-workflows/agentic-job/midstream.toml .github/disabled-workflows/agentic-job/midstream-fix.toml
+    @python3 -c 'import sys, tomllib; print(*sorted({r for p in sys.argv[1:] for r in tomllib.load(open(p, "rb")).get("unprotected_files", {}).get("repos", [])}))' .github/agentic-job/dispatch.toml .github/agentic-job/fix.toml .github/agentic-job/midstream.toml .github/agentic-job/midstream-fix.toml
 
 # Validate the forge manifest before any repository reads.
 forge-sync-manifest manifest:
