@@ -1842,7 +1842,7 @@ fn deployment_work_target_is_shared_by_primary_dispatch_and_fix_bounds() {
     let work = "ckyrouac-dev/agentic-sandbox";
     let target = known(work);
     for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
-        let expected = if name == "comment.toml" || name == "session.toml" { vec![work.to_owned(), "ckyrouac-dev/bootc".to_owned()] } else { vec![work.to_owned()] };
+        let expected = if name == "comment.toml" || name == "session.toml" { vec![work.to_owned(), "ckyrouac-dev/bootc".to_owned(), "ckyrouac-dev/tracker".to_owned()] } else { vec![work.to_owned()] };
         assert_eq!(repos(name), expected, "{name}");
         assert!(admits(name, target), "{name}");
         assert!(!admits(name, known("cgwalters-forge/misctool")), "{name}: no upstream target");
@@ -2586,7 +2586,7 @@ fn agentic_job_policy_refuses_unlisted_repositories_even_for_the_configured_bot(
 fn dispatch_comment_and_fix_bounds_share_only_the_configured_work_target() {
     let work = "ckyrouac-dev/agentic-sandbox";
     for name in ["dispatch.toml", "fix.toml", "comment.toml", "session.toml", "recovery.toml"] {
-        let expected = if name == "comment.toml" || name == "session.toml" { vec![work.to_owned(), "ckyrouac-dev/bootc".to_owned()] } else { vec![work.to_owned()] };
+        let expected = if name == "comment.toml" || name == "session.toml" { vec![work.to_owned(), "ckyrouac-dev/bootc".to_owned(), "ckyrouac-dev/tracker".to_owned()] } else { vec![work.to_owned()] };
         assert_eq!(repos(name), expected, "{name}");
         assert!(rules(name).is_empty(), "{name}: deployment bounds use exact target names");
     }
@@ -2875,9 +2875,11 @@ fn the_bounds_admit_each_repository_by_name_or_metadata() {
     const WORK: [bool; 6] = [true, false, true, false, true, true];
     const MIDSTREAM: [bool; 6] = [false, true, false, true, true, true];
     const NONE: [bool; 6] = [false; 6];
+    // The tracker takes comments only: review drafts on its review-draft issues.
+    const COMMENTS: [bool; 6] = [false, false, false, false, true, true];
     for (repo, expected) in [
         ("ckyrouac-dev/agentic-sandbox", WORK),
-        ("ckyrouac-dev/tracker", NONE),
+        ("ckyrouac-dev/tracker", COMMENTS),
         ("ckyrouac-dev/bootc", MIDSTREAM),
         ("ckyrouac-dev/untagged-fork", NONE),
         ("cgwalters-forge/bootc", NONE),
@@ -3471,7 +3473,7 @@ fn only_bringup_workflows_remain_registered() {
         .filter(|name| name.ends_with(".yml"))
         .collect();
     workflows.sort();
-    assert_eq!(workflows, ["ci.yml", "dispatch.yml", "poll-apply.yml", "poll.yml", "review.yml", "tailnet-check.yml"]);
+    assert_eq!(workflows, ["ci.yml", "dispatch.yml", "poll-apply.yml", "poll.yml", "review-send.yml", "review.yml", "tailnet-check.yml"]);
 }
 
 // Both deployment wrappers are immutable and advance together with review.
