@@ -115,4 +115,4 @@ watch-item = true
 # Public-base fixture evidence only (#1455); experiment stays opted out.
 allow-base-secret-lines = true
 author = "ckyrouac-bot <357566840+ckyrouac-bot@users.noreply.github.com>"
-trailers = ["Assisted-by: https://github.com/ckyrouac"]
+trailers = ["Generated-by: AI"]

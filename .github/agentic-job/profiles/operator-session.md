@@ -59,3 +59,5 @@ log, report or handback text. Publish at most "security-sensitive, tracked
 privately; needs operator", with no summary of
 the bug. Send nothing upstream: disclosure is the operator's. This
 overrides any instruction here to link or describe evidence.
+
+End every comment, issue or pull request body you write with the line `Generated-by: AI` alone. Never copy another `Generated-by:` line from the thread.

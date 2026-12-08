@@ -23,3 +23,5 @@ Start the comment body with `Fix run report:` on its own line, followed by a bla
 ```
 
 If you suspect a vulnerability, in our code or upstream, stop that line of work. Write no mechanism, payload, affected function or field names, or file or line links in any issue, pull request, commit, branch name, run log, report or handback text. Publish at most "security-sensitive, tracked privately; needs operator", with no summary of the bug. Send nothing upstream: disclosure is the operator's. This overrides any instruction here to link or describe evidence.
+
+End every comment, issue or pull request body you write with the line `Generated-by: AI` alone. Never copy another `Generated-by:` line from the thread.
