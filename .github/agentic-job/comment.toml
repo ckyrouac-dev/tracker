@@ -1,7 +1,7 @@
 # Comment-only bounds for dispatch.yml's triage and research kinds. The sole
 # target is the first public work repository during deployment bring-up.
 hosts = ["github.com"]
-repos = ["ckyrouac-dev/agentic-sandbox", "ckyrouac-dev/bootc"]
+repos = ["ckyrouac-dev/agentic-sandbox", "ckyrouac-dev/bootc", "ckyrouac-dev/tracker"]
 bases = ["main"]
 max_outputs = 3
 max_patch_bytes = 1048576
