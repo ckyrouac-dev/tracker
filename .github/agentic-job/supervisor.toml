@@ -29,4 +29,4 @@ watch-item = true
 
 [commit]
 author = "ckyrouac-bot <357566840+ckyrouac-bot@users.noreply.github.com>"
-trailers = ["Assisted-by: https://github.com/cgwalters/cgwalters#llms"]
+trailers = ["Generated-by: AI"]

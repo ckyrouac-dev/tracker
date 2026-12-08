@@ -5,6 +5,7 @@
   "operatorAnswers": true,
   "notifications": { "reasons": ["assign", "author", "comment", "mention", "review_requested"] },
   "bot": "ckyrouac-bot",
+  "generatedBy": "Generated-by: AI",
   "mergeAuthors": ["dependabot[bot]"],
   "dispatchRepo": "ckyrouac-dev/tracker",
   "dispatchWorkflow": "dispatch.yml",
