@@ -1,8 +1,8 @@
 {
   "schema": "agent-board.release.v1",
-  "repository": "cgwalters-forge/agent-board",
-  "commit": "819bb77db70b451874317aff4ea4b61ab174557e",
-  "tag": "build-819bb77db70b451874317aff4ea4b61ab174557e",
+  "repository": "ckyrouac-dev/agent-board",
+  "commit": "dad9b856c4d39d8011f5274232839ef5b2f66f9f",
+  "tag": "",
   "target": "x86_64-unknown-linux-musl",
-  "sha256sums": "5560cba5f57c5d558be33865bd6447cdf724c7fecebe7b564f5ced2f64b7114a  agent-board-x86_64-unknown-linux-musl\n16c14d723beb9b8617042aaa6024f6d9ed17b4fa78c9bd8a036acd3b1f8717f1  gh-agent-board-x86_64-unknown-linux-musl\n"
+  "sha256sums": "abfc669050d76000750ea7b4de57694e45697e236c6e00b7f02c60a162a42341  agent-board-x86_64-unknown-linux-musl\n4836eb8350451934fdf9cd522e42a807d8d73e651436d7ebee42bef99da2b8d4  gh-agent-board-x86_64-unknown-linux-musl\n"
 }

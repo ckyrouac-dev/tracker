@@ -1968,7 +1968,7 @@ test-maintain-shadow:
 select-agent-board rev branch='main':
     #!/usr/bin/env bash
     set -euo pipefail
-    rev=$1 branch=$2 repo=cgwalters-forge/agent-board
+    rev=$1 branch=$2 repo=ckyrouac-dev/agent-board
     [[ $rev == latest || $rev =~ ^[0-9a-f]{40}$ ]] || { echo 'expected pinned revision' >&2; exit 1; }
     branch=$(jq -rn --arg b "$branch" '$b | @uri'); filter=$(if [[ $rev == latest ]]; then printf '%s' status=success; else printf 'head_sha=%s' "$rev"; fi)
     runs=$(timeout 20 gh api "repos/$repo/actions/workflows/ci.yml/runs?branch=$branch&event=push&per_page=100&$filter")
@@ -1990,7 +1990,7 @@ build-agent-board rev=env("AGENT_BOARD_REV", ""):
     rev=$1
     [[ $rev =~ ^[0-9a-f]{40}$ ]] || { echo 'expected a pinned 40-character AGENT_BOARD_REV' >&2; exit 1; }
     [[ $(uname -s)-$(uname -m) == Linux-x86_64 ]] || { echo 'agent-board binaries support only Linux x86_64' >&2; exit 1; }
-    repo=cgwalters-forge/agent-board target=x86_64-unknown-linux-musl
+    repo=ckyrouac-dev/agent-board target=x86_64-unknown-linux-musl
     tag=build-$rev
     dest=$RUNNER_TEMP/agent-board/bin
     mkdir -p "$dest"

@@ -106,7 +106,7 @@ if (args[0] === 'api' && args[1].includes('/actions/workflows/ci.yml/runs?')) {
 }
 if (args[0] === 'api' && args[1].includes('/commits?')) { console.log(JSON.stringify([{sha: process.env.REV}])); process.exit(0); }
 if (args[0] === 'api' && args[1].includes('/artifacts?')) { console.log(JSON.stringify({artifacts: [{name: 'agent-board-main', expired: false}]})); process.exit(0); }
-const identity = 'https://github.com/cgwalters-forge/agent-board/.github/workflows/ci.yml@refs/heads/main';
+const identity = 'https://github.com/ckyrouac-dev/agent-board/.github/workflows/ci.yml@refs/heads/main';
 if (process.env.BUMP) {
   if (args[0] === 'api' && args.some(a => a.endsWith('/commits/main'))) { console.log('${rev}'); process.exit(0); }
   if (args[0] === 'api' && args.some(a => a.endsWith('/check-runs'))) { console.log(JSON.stringify({name: 'ci', status: 'completed', conclusion: 'success'})); process.exit(0); }
@@ -146,7 +146,7 @@ for (const n of ['agent-board', 'gh-agent-board']) {
   sums += crypto.createHash('sha256').update(data).digest('hex') + '  ' + name + '\\n';
 }
 fs.writeFileSync(path.join(d, 'SHA256SUMS'), mode === 'sums' ? 'bad' : sums);
-fs.writeFileSync(path.join(d, 'release.json'), JSON.stringify({schema: 'agent-board.release.v1', repository: 'cgwalters-forge/agent-board', tag: artifact ? '' : 'build-${rev}', commit: mode === 'commit' ? 'b'.repeat(40) : '${rev}', target: '${target}', sha256sums: sums}));
+fs.writeFileSync(path.join(d, 'release.json'), JSON.stringify({schema: 'agent-board.release.v1', repository: 'ckyrouac-dev/agent-board', tag: artifact ? '' : 'build-${rev}', commit: mode === 'commit' ? 'b'.repeat(40) : '${rev}', target: '${target}', sha256sums: sums}));
 fs.writeFileSync(path.join(d, 'provenance.jsonl'), 'fixture');
 if (mode === 'integrity') fs.appendFileSync(path.join(d, 'agent-board-${target}'), 'tampered');
 if (mode === 'missing-asset') fs.unlinkSync(path.join(d, 'agent-board-${target}'));
@@ -173,9 +173,10 @@ try {
     console.log(`ok agent-board installer: ${mode}`);
   }
   // Only the right commit verifies; the stand-in binaries still fail checksums.
+  // The fork publishes main CI artifacts, so the real bundle is an artifact one.
   for (const mode of ['real-ok', 'real-revision', 'real-subject', 'real-signer']) {
     const temp = fs.mkdtempSync(path.join(dir, 'run-'));
-    const result = install(mode, mode === 'real-revision' ? rev : published, temp);
+    const result = install(`artifact-${mode}`, mode === 'real-revision' ? rev : published, temp);
     const log = `${mode}: ${result.stdout}\n${result.stderr}`;
     assert.notEqual(result.status, 0, log);
     assert.equal(fs.readFileSync(path.join(temp, 'verified'), 'utf8') === '0', mode === 'real-ok', log);
