@@ -17,7 +17,7 @@
   "rebaseRounds": 2,
   "mergeQueue": { "tries": 3 },
   "review": {
-    "targets": [],
+    "targets": ["bootc-dev/*"],
     "checkbox": "Send the newest draft as ckyrouac-bot"
   },
   "epics": {
